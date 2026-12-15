@@ -1,0 +1,65 @@
+# What to Watch
+
+A self-hosted, mobile-first "what should I watch tonight?" companion for **Jellyfin**. Each household member signs in with their own Jellyfin account and gets a vertical trailer feed of the **unwatched** titles in their library, ranked by a small built-in recommender that explains its picks. Play opens the title in Jellyfin, and in-app playback comes later.
+
+> Status: **Phase 0 (foundations)**. The UI kit, app shell, backend skeleton and both deployment targets are in place. Jellyfin sign-in, sync and the real feed arrive in Phase 1. See [`docs/overview.md`](docs/overview.md).
+
+## Stack
+
+React 19 + TypeScript 7 + styled-components 6 (in-house UI kit) · Vite 8 · Hono 4 backend · Vitest · Biome · npm workspaces. One codebase, **two deployment targets: Docker and Vercel** ([ADR-001](docs/architecture/001-deployment-targets.md)).
+
+```
+apps/web          React SPA (screens, i18n en/fr, dev-only /playground)
+apps/server       Hono backend: createApp() + node.ts (Docker/dev) + vercel.ts (Vercel Function)
+packages/ui       UI kit: design tokens (CSS variables) + components
+packages/core     Isomorphic logic shared by browser and server (config, Jellyfin client, recommender…)
+scripts/          dev runner, Vercel Build Output assembler, dependency security scan
+docs/             research, decisions, ADRs, security reports
+```
+
+## Develop
+
+Requires **Node 22.18+** (`.nvmrc`). Adding or updating dependencies needs **npm ≥ 11.10**, because the `.npmrc` guardrails rely on `min-release-age`.
+
+```sh
+npm ci                # installs exactly the lockfile; install scripts are disabled (.npmrc)
+cp .env.example .env  # optional
+npm run dev           # API on :8097 + Vite on :5173 (reachable from your phone on the LAN)
+```
+
+- App: http://localhost:5173 · UI kit playground: http://localhost:5173/playground (dev only)
+- `npm run check`: lint (Biome) + type-check (tsc) + tests (Vitest)
+- `npm run build`: production bundles (`apps/web/dist`, `apps/server/dist`)
+
+**Before adding any dependency**, run the security scan in [`scripts/security/`](scripts/security/README.md) (org policy) and record the result in `docs/security/`.
+
+## Deploy
+
+### Docker (Jellyfin on your LAN or anywhere)
+
+```sh
+docker build -t what-to-watch .
+docker run -d --name what-to-watch -p 8097:8097 \
+  -e JELLYFIN_URL=http://192.168.1.20:8096 \
+  what-to-watch
+```
+
+Put it behind your HTTPS reverse proxy (needed for home-screen install). Media is proxied through the app, so the Jellyfin token never reaches the browser. In Jellyfin, add the app's address to **Networking → Known proxies**.
+
+### Vercel (Jellyfin must be reachable on public HTTPS)
+
+Import the repository in Vercel. `vercel.json` is already set up: `npm run build:vercel` assembles `.vercel/output` (Build Output API v3) with the SPA on the CDN and one Node.js function for `/api/*`. Set `JELLYFIN_URL` (https) in the project's environment variables. Vercel runs in **direct media mode**: posters and video load straight from your Jellyfin server, so nothing heavy flows through Vercel. Trade-offs are in ADR-001.
+
+### Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `JELLYFIN_URL` | *(empty)* | Lock to one Jellyfin server. Empty: users type their server at sign-in. |
+| `ALLOW_PRIVATE_NETWORK` | `true` (Docker/dev), `false` (Vercel) | Whether user-typed server URLs may be LAN addresses (SSRF guard) |
+| `PORT` | `8097` | Node server port |
+| `SESSION_SECRET` | *(Phase 1)* | Session cookie encryption key |
+| `TMDB_API_KEY` | *(optional)* | Better trailers and recommendations |
+
+## Licence
+
+Not chosen yet. The UI is inspired by [HolyArrs](https://github.com/HolyArrs/HolyArrs) (AGPL-3.0), but no HolyArrs code, CSS or assets are used.

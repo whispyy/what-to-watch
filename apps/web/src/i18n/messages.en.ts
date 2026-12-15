@@ -1,0 +1,48 @@
+/** English messages: the reference shape. Every other locale must provide exactly the same keys (type-checked). */
+export const en = {
+  app: { name: 'What to Watch' },
+  common: { close: 'Close', sampleData: 'Preview · sample data' },
+  nav: {
+    label: 'Main navigation',
+    forYou: 'For you',
+    browse: 'Browse',
+    search: 'Search',
+    me: 'Me',
+  },
+  feed: {
+    because: 'Because you watched {title}',
+    play: 'Play',
+    addToList: 'Add to my list',
+    notInterested: 'Not interested',
+    mute: 'Mute',
+    unmute: 'Unmute',
+    trailerProgress: 'Trailer progress',
+    details: 'Details',
+  },
+  browse: {
+    title: 'Browse',
+    loading: 'Loading your library',
+    railBecause: 'Because you watched Arrival',
+    railRecent: 'Recently added',
+  },
+  search: {
+    title: 'Search your library',
+    description: 'Find any movie or series on your Jellyfin server. Coming in Phase 1.',
+  },
+  me: {
+    title: 'Me',
+    language: 'Language',
+    deployment: 'Deployment',
+    target: 'Target',
+    mediaMode: 'Media',
+    mediaProxy: 'Through this server',
+    mediaDirect: 'Directly from Jellyfin',
+    server: 'Jellyfin server',
+    serverChosenAtSignIn: 'Chosen at sign-in',
+    version: 'Version',
+    loading: 'Loading…',
+    error: 'Could not reach the app server.',
+    playground: 'Open the UI kit playground',
+  },
+  language: { en: 'English', fr: 'Français' },
+} as const
