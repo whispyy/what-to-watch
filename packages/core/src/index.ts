@@ -1,3 +1,20 @@
+export type * from './api.ts'
 export * from './config.ts'
 export * from './jellyfin/authorization.ts'
+export * from './jellyfin/client.ts'
+export type * from './jellyfin/dto.ts'
+export { LIBRARY_FIELDS, TICKS_PER_MINUTE } from './jellyfin/dto.ts'
+export * from './jellyfin/mapItem.ts'
+export type * from './library/types.ts'
+export * from './media.ts'
 export * from './net/serverUrl.ts'
+export * from './prefs.ts'
+export * from './recommender/interactions.ts'
+export * from './recommender/recommend.ts'
+export {
+  buildFeatureSpace,
+  dot,
+  EMPTY_VECTOR,
+  type FeatureSpace,
+  type SparseVector,
+} from './recommender/vectors.ts'

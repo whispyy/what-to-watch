@@ -58,3 +58,19 @@ The resolved tree has 158 packages in the lockfile, 104 of them installed on dar
 - **Native binaries** (TypeScript 7, Biome, Rolldown, lightningcss) can't be meaningfully grepped. We rely on registry signatures and provenance, which are verified.
 - Linux (Docker) binaries resolve to the same pinned versions and signatures. Re-run the scan inside the Docker build stage once Docker is available.
 - **Re-scan** whenever a dependency is added or bumped. Phase 1 will add TanStack Router and Query and hls.js.
+
+## Addendum: Phase 1 (2026-12-15)
+
+| Package | Version | Use | Result |
+|---|---|---|---|
+| @tanstack/react-query (+ @tanstack/query-core) | 5.108.4 | Server-state cache in the web app | **PASS**: 0 audit findings, 3/3 signatures and attestations verified, 0 OSV advisories, no install scripts, nothing younger than 14 days, 0 heuristic hits |
+
+Considered and **not adopted**: `@tanstack/react-router` (pulls router-core, history, store, isbot) and `react-router` 8. With 7 client-side routes, a ~100-line in-house router on the History API avoids that supply-chain surface (D37).
+
+### Runtime third-party script: YouTube IFrame Player API (D22, D39)
+
+There's no npm package to scan here. The browser loads `https://www.youtube.com/iframe_api` (and YouTube's widget script) when a YouTube trailer is about to play.
+
+- **Scope:** loaded on demand, never on the sign-in screen. The player itself runs in a cross-origin `youtube-nocookie.com` iframe.
+- **Exposure:** the widget script runs in our page origin. It can't read our session cookie (httpOnly), and the Jellyfin token never reaches the page in proxy mode (Docker).
+- **Residual risk:** we trust Google's script, which is the standard trade-off of embedding YouTube. Mitigations planned for Phase 2: a CSP that allows only these YouTube origins, and an optional "click to load YouTube" privacy mode.

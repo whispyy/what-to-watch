@@ -15,6 +15,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:mock": "node scripts/dev.mjs --mock",
     "build": "npm run build -w @wtw/web && npm run build -w @wtw/server",
     "build:vercel": "npm run build && node scripts/build-vercel.mjs",
     "start": "node apps/server/dist/node.mjs",

@@ -12,5 +12,8 @@
     "@hono/node-server": "2.1.11",
     "@wtw/core": "*",
     "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@wtw/mock-jellyfin": "*"
   }
 }

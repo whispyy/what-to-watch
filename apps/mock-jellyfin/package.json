@@ -1,0 +1,19 @@
+{
+  "name": "@wtw/mock-jellyfin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Fake Jellyfin 10.11 server for tests and local development (fictional metadata, Blender open-movie trailers)",
+  "exports": {
+    ".": "./src/app.ts"
+  },
+  "scripts": {
+    "dev": "node --watch src/node.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@wtw/core": "*",
+    "hono": "4.13.23"
+  }
+}
