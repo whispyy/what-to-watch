@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 
+const SECRET = { SESSION_SECRET: 'a-test-secret-of-at-least-thirty-two-chars' }
+
 describe('readConfig', () => {
   it('defaults to private networks allowed on Docker and refused on Vercel', () => {
     expect(readConfig({}, 'docker').allowPrivateNetwork).toBe(true)
-    expect(readConfig({}, 'vercel').allowPrivateNetwork).toBe(false)
+    expect(readConfig(SECRET, 'vercel').allowPrivateNetwork).toBe(false)
     expect(readConfig({ ALLOW_PRIVATE_NETWORK: 'false' }, 'docker').allowPrivateNetwork).toBe(false)
   })
 
@@ -16,9 +18,12 @@ describe('readConfig', () => {
   })
 
   it('fails fast on invalid values', () => {
-    expect(() => readConfig({ JELLYFIN_URL: 'http://jf.example.com' }, 'vercel')).toThrow(
-      /https-required/,
-    )
+    expect(() => readConfig({}, 'vercel')).toThrow(/SESSION_SECRET is required/)
+    expect(() => readConfig({ SESSION_SECRET: 'short' }, 'docker')).toThrow(/at least 32/)
+    expect(readConfig({}, 'docker').sessionSecretEphemeral).toBe(true)
+    expect(() =>
+      readConfig({ ...SECRET, JELLYFIN_URL: 'http://jf.example.com' }, 'vercel'),
+    ).toThrow(/https-required/)
     expect(() => readConfig({ PORT: 'abc' }, 'docker')).toThrow(/PORT/)
     expect(() => readConfig({ ALLOW_PRIVATE_NETWORK: 'maybe' }, 'docker')).toThrow(/boolean/)
   })
@@ -42,7 +47,7 @@ describe('createApp', () => {
     })
 
     const vercel = await createApp(
-      readConfig({ JELLYFIN_URL: 'https://jf.example.com' }, 'vercel'),
+      readConfig({ ...SECRET, JELLYFIN_URL: 'https://jf.example.com' }, 'vercel'),
     ).request('/api/config')
     expect(await vercel.json()).toMatchObject({
       target: 'vercel',

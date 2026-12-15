@@ -1,8 +1,15 @@
-// Runs the API (node --watch, port 8097) and the Vite dev server (port 5173, proxies /api) together.
+// Runs the API (node --watch, :8097) and the Vite dev server (:5173, proxies /api) together.
+// `npm run dev:mock` also starts the fake Jellyfin on :8096 and points the app at it (users alice/alice, bob/bob).
 import { spawn } from 'node:child_process'
 
+const useMock = process.argv.includes('--mock')
+const serverEnv = useMock ? { ...process.env, JELLYFIN_URL: 'http://127.0.0.1:8096' } : process.env
+
 const processes = [
-  spawn('npm', ['run', 'dev', '-w', '@wtw/server'], { stdio: 'inherit' }),
+  ...(useMock
+    ? [spawn('npm', ['run', 'dev', '-w', '@wtw/mock-jellyfin'], { stdio: 'inherit' })]
+    : []),
+  spawn('npm', ['run', 'dev', '-w', '@wtw/server'], { stdio: 'inherit', env: serverEnv }),
   spawn('npm', ['run', 'dev', '-w', '@wtw/web'], { stdio: 'inherit' }),
 ]
 

@@ -1,3 +1,4 @@
+import type { ImageKind } from '../media.ts'
 import { buildAuthorizationHeader, type ClientIdentity } from './authorization.ts'
 import {
   type AuthenticationResult,
@@ -43,8 +44,6 @@ export interface JellyfinClientOptions {
   fetch?: typeof fetch
   timeoutMs?: number
 }
-
-export type ImageKind = 'Primary' | 'Backdrop' | 'Logo' | 'Thumb'
 
 export const MIN_SUPPORTED_VERSION = { major: 10, minor: 11 } as const
 
