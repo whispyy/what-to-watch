@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { LibraryItem, PersonRef, SessionView } from '@wtw/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.tsx'
+import { setYoutubeAuto } from './features/player/playbackPrefs.ts'
 
 /** App-level flows against a fake /api: sign in, personalised feed, not interested + undo, title page, sign out. */
 
@@ -45,6 +46,7 @@ const ITEMS: LibraryItem[] = [
     id: 'b1',
     kind: 'movie',
     title: 'Glass Horizon',
+    trailers: { localCount: 0, youtube: ['tFMo3UJ4B4g'] },
     people: [director],
     overview: 'Terraformers on a glass-domed colony.',
     userData: { played: false, playCount: 0, favorite: false },
@@ -210,6 +212,23 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/title/b1')
     act(() => screen.getByRole('button', { name: 'Back' }).click())
     await waitFor(() => expect(window.location.pathname).toBe('/'))
+  })
+
+  it('in privacy mode, contacts YouTube only after a tap', async () => {
+    state.session = SESSION
+    setYoutubeAuto(false)
+    try {
+      renderApp()
+      const card = await screen.findByRole('article', { name: 'Glass Horizon' })
+      const gate = await within(card).findByRole('button', { name: 'Play trailer (YouTube)' })
+      // No YouTube player (and so no request to YouTube) exists before consent.
+      expect(card.querySelector('[data-youtube-player]')).toBeNull()
+      fireEvent.click(gate)
+      await waitFor(() => expect(card.querySelector('[data-youtube-player]')).not.toBeNull())
+      expect(within(card).queryByRole('button', { name: 'Play trailer (YouTube)' })).toBeNull()
+    } finally {
+      setYoutubeAuto(true)
+    }
   })
 
   it('opens the installed app offline with the last known session instead of an error', async () => {

@@ -65,6 +65,7 @@ export const en = {
     details: 'Details',
     tapToPlay: 'Play trailer',
     sceneMovie: 'Scene from the film',
+    playYoutube: 'Play trailer (YouTube)',
     sceneSeries: 'Scene from episode 1',
     emptyTitle: 'Nothing left to suggest',
     emptyDescription:
@@ -123,6 +124,10 @@ export const en = {
     mediaDirect: 'Directly from Jellyfin',
     version: 'Version',
     playground: 'Open the UI kit playground',
+    privacy: 'Privacy',
+    youtubeAuto: 'Load YouTube trailers automatically',
+    youtubeAutoHint:
+      'When off, YouTube is only contacted after you tap play. Applies to this device.',
     installTitle: 'Install the app',
     installButton: 'Install What to Watch',
     installIos: 'On iPhone or iPad: tap Share, then “Add to Home Screen”.',

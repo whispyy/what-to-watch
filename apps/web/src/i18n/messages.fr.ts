@@ -67,6 +67,7 @@ export const fr: Messages = {
     details: 'Détails',
     tapToPlay: 'Lire la bande-annonce',
     sceneMovie: 'Extrait du film',
+    playYoutube: 'Lire la bande-annonce (YouTube)',
     sceneSeries: 'Extrait de l’épisode 1',
     emptyTitle: 'Plus rien à suggérer',
     emptyDescription:
@@ -125,6 +126,10 @@ export const fr: Messages = {
     mediaDirect: 'Directement depuis Jellyfin',
     version: 'Version',
     playground: 'Ouvrir le terrain de jeu du kit UI',
+    privacy: 'Confidentialité',
+    youtubeAuto: 'Charger automatiquement les bandes-annonces YouTube',
+    youtubeAutoHint:
+      'Désactivé, YouTube n’est contacté qu’après avoir touché Lecture. Pour cet appareil.',
     installTitle: 'Installer l’application',
     installButton: 'Installer Quoi regarder',
     installIos: 'Sur iPhone ou iPad : touchez Partager, puis « Sur l’écran d’accueil ».',

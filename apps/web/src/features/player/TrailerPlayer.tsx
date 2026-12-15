@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ClipInfo, LibraryItem } from '@wtw/core'
-import { Colors, KenBurnsImage, Motion } from '@wtw/ui'
+import { Colors, IconButton, KenBurnsImage, Metrics, Motion, Typography } from '@wtw/ui'
 import { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
 import { Queries } from '../../api/queries.ts'
+import { useI18n } from '../../i18n/I18nProvider.tsx'
+import { useYoutubeAuto } from './playbackPrefs.ts'
 import { type PlaybackWindow, VideoTrailer } from './VideoTrailer.tsx'
 import { YouTubeTrailer } from './YouTubeTrailer.tsx'
 
@@ -33,6 +35,9 @@ export function TrailerPlayer(props: TrailerPlayerProps) {
   const { item, active, backdropUrl, onProgress, onTeaserChange } = props
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
   const [playingKey, setPlayingKey] = useState<string | null>(null)
+  const { t } = useI18n()
+  const youtubeAuto = useYoutubeAuto()
+  const [youtubeConsent, setYoutubeConsent] = useState(false)
   if (!active && playingKey !== null) setPlayingKey(null) // re-activation must fade in again, not flash
 
   const hasLocal = item.trailers.localCount > 0
@@ -60,13 +65,27 @@ export function TrailerPlayer(props: TrailerPlayerProps) {
   const fail = (key: string) => setFailed((previous) => new Set(previous).add(key))
   const progress = onProgress ?? (() => {})
 
+  // Privacy mode (D48): YouTube is only contacted after a tap.
+  const youtubeGated = current?.kind === 'youtube' && !youtubeAuto && !youtubeConsent
   const playingKind = active && current && playingKey === current.key ? current.kind : null
   useEffect(() => onTeaserChange?.(playingKind), [playingKind, onTeaserChange])
 
   return (
     <Stage>
       <KenBurnsImage src={backdropUrl} paused={!active} />
-      {active && current && (
+      {active && current && youtubeGated && (
+        <Gate>
+          <IconButton
+            icon="play"
+            label={t('feed.playYoutube')}
+            variant="glass"
+            size="lg"
+            onClick={() => setYoutubeConsent(true)}
+          />
+          <GateText aria-hidden>{t('feed.playYoutube')}</GateText>
+        </Gate>
+      )}
+      {active && current && !youtubeGated && (
         <Layer $visible={playingKey === current.key}>
           {current.kind === 'youtube' ? (
             <YouTubeTrailer
@@ -113,6 +132,24 @@ function clipSource(info: ClipInfo): Source {
     window: { start: 0, duration: info.durationSeconds, loop: false },
   }
 }
+
+/** Privacy gate: our own button on our own backdrop (no YouTube player exists yet, so nothing covers one). */
+const Gate = styled.div`
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: ${Metrics.space.sm};
+  background: ${Colors.scrim};
+`
+
+const GateText = styled.span`
+  color: ${Colors.text.onMedia};
+  font-size: ${Typography.size.footnote};
+  font-weight: ${Typography.weight.semibold};
+`
 
 const Stage = styled.div`
   position: absolute;

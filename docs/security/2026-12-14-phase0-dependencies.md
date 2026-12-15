@@ -73,4 +73,4 @@ There's no npm package to scan here. The browser loads `https://www.youtube.com/
 
 - **Scope:** loaded on demand, never on the sign-in screen. The player itself runs in a cross-origin `youtube-nocookie.com` iframe.
 - **Exposure:** the widget script runs in our page origin. It can't read our session cookie (httpOnly), and the Jellyfin token never reaches the page in proxy mode (Docker).
-- **Residual risk:** we trust Google's script, which is the standard trade-off of embedding YouTube. Mitigations planned for Phase 2: a CSP that allows only these YouTube origins, and an optional "click to load YouTube" privacy mode.
+- **Residual risk:** we trust Google's script, which is the standard trade-off of embedding YouTube. **Mitigated in Phase 2:** the CSP allows only these YouTube origins (D47), and a per-device privacy mode loads YouTube only after a tap (D48).

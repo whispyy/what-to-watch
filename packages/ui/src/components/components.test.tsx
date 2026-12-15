@@ -6,6 +6,7 @@ import { Chip } from './Chip.tsx'
 import { IconButton } from './IconButton.tsx'
 import { ProgressBar } from './ProgressBar.tsx'
 import { Sheet } from './Sheet.tsx'
+import { Switch } from './Switch.tsx'
 import { TabBar } from './TabBar.tsx'
 
 afterEach(cleanup)
@@ -179,5 +180,18 @@ describe('Sheet', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.body.style.overflow).toBe('')
     expect(document.activeElement).toBe(opener)
+  })
+})
+
+describe('Switch', () => {
+  it('is a labelled ARIA switch that reports the new value', () => {
+    const onChange = vi.fn()
+    render(
+      <Switch checked={false} onChange={onChange} label="Autoplay" description="On this device" />,
+    )
+    const toggle = screen.getByRole('switch', { name: 'Autoplay' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(toggle)
+    expect(onChange).toHaveBeenCalledWith(true)
   })
 })

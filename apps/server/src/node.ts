@@ -4,6 +4,7 @@ import { relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
+import { buildContentSecurityPolicy, capabilitiesFor } from '@wtw/core'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 
@@ -12,12 +13,21 @@ import { readConfig } from './config.ts'
 const target = process.env.NODE_ENV === 'production' ? 'docker' : 'dev'
 const config = readConfig(process.env, target)
 const app = createApp(config)
+const contentSecurityPolicy = buildContentSecurityPolicy({
+  mediaMode: capabilitiesFor(config.target).mediaMode,
+  jellyfinPublicUrl: config.jellyfinPublicUrl ?? config.jellyfinUrl,
+})
 
 const staticDir = config.staticDir ?? fileURLToPath(new URL('../../web/dist', import.meta.url))
 const indexPath = resolve(staticDir, 'index.html')
 
 if (existsSync(indexPath)) {
   const indexHtml = await readFile(indexPath, 'utf8')
+  // CSP on the app document and its files (D47). The API answers JSON and does not need it.
+  app.use('*', async (c, next) => {
+    await next()
+    if (!c.req.path.startsWith('/api/')) c.header('Content-Security-Policy', contentSecurityPolicy)
+  })
   // The service worker must be revalidated on every load, or users would keep an old version for a day.
   app.use('/sw.js', async (c, next) => {
     await next()
