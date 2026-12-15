@@ -62,6 +62,20 @@ const ITEMS: LibraryItem[] = [
     people: [],
     userData: { played: false, playCount: 0, favorite: false },
   },
+  // Neutral fillers so Browse has full rows (rows need at least 4 titles).
+  ...['North', 'South', 'East', 'West'].map(
+    (name): LibraryItem => ({
+      ...base,
+      id: `f${name}`,
+      kind: 'movie',
+      title: `${name} Garden`,
+      genres: ['Drama'],
+      tags: ['garden'],
+      studios: ['Indie'],
+      people: [],
+      userData: { played: false, playCount: 0, favorite: false },
+    }),
+  ),
 ]
 
 function json(body: unknown, status = 200) {
@@ -239,6 +253,31 @@ describe('App', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Run the check' }))
     expect(await screen.findByText(/of your last 2 watches were in our top 20\./)).toBeTruthy()
     expect(screen.getByText(/Random picks: about \d+\. Highest rated first: \d+\./)).toBeTruthy()
+  })
+
+  it('opens a hover preview on desktop after resting on a poster, but not for touch', async () => {
+    state.session = SESSION
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('pointer: fine'),
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    renderApp()
+    await screen.findByRole('article', { name: 'Glass Horizon' })
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }))
+    const [poster] = await screen.findAllByRole('button', { name: /^Best Man Down/ })
+    const zone = poster?.parentElement as HTMLElement
+
+    fireEvent.pointerEnter(zone, { pointerType: 'touch' })
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(screen.queryByRole('group', { name: 'Best Man Down' })).toBeNull()
+
+    fireEvent.pointerEnter(zone, { pointerType: 'mouse' })
+    const card = await screen.findByRole('group', { name: 'Best Man Down' })
+    expect(within(card).getByRole('link', { name: 'Play' })).toBeTruthy()
+
+    fireEvent.pointerLeave(zone, { pointerType: 'mouse' })
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Best Man Down' })).toBeNull())
   })
 
   it('opens the installed app offline with the last known session instead of an error', async () => {

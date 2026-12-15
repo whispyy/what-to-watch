@@ -14,6 +14,7 @@ import {
   Skeleton,
   Typography,
 } from '@wtw/ui'
+import type { ReactNode } from 'react'
 import styled from 'styled-components'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { navigate } from '../../router/router.tsx'
@@ -26,6 +27,7 @@ import {
   rowTitle,
 } from '../recommendations/format.ts'
 import { useRecommendations } from '../recommendations/useRecommendations.ts'
+import { HoverPreviewProvider, useHoverPreview } from './HoverPreview.tsx'
 
 /** "Browse": HolyArrs-style hero billboard plus recommendation rails (D10). */
 export function BrowseScreen() {
@@ -52,35 +54,49 @@ export function BrowseScreen() {
   const hero = heroRec ? itemsById.get(heroRec.itemId) : undefined
 
   return (
-    <Page>
-      {hero && heroRec && <Hero item={hero} recommendation={heroRec} />}
-      {output?.rows.map((row) => (
-        <Rail
-          key={row.id}
-          title={rowTitle(t, row)}
-          variant={row.kind === 'continue' ? 'wide' : 'poster'}
-        >
-          {row.items.map((rec) => {
-            const item = itemsById.get(rec.itemId)
-            if (!item) return null
-            const wide = row.kind === 'continue'
-            return (
-              <PosterCard
-                key={rec.itemId}
-                title={item.title}
-                subtitle={wide ? undefined : item.year ? String(item.year) : undefined}
-                imageUrl={wide ? artwork.backdrop(item, 320) : artwork.poster(item, 180)}
-                aspect={wide ? 'wide' : 'poster'}
-                progress={wide ? progressOf(item) : undefined}
-                progressLabel={t('title.progress')}
-                onSelect={() => navigate(`/title/${item.id}`)}
-              />
-            )
-          })}
-        </Rail>
-      ))}
-    </Page>
+    <HoverPreviewProvider>
+      <Page>
+        {hero && heroRec && <Hero item={hero} recommendation={heroRec} />}
+        {output?.rows.map((row) => (
+          <Rail
+            key={row.id}
+            title={rowTitle(t, row)}
+            variant={row.kind === 'continue' ? 'wide' : 'poster'}
+          >
+            {row.items.map((rec) => {
+              const item = itemsById.get(rec.itemId)
+              if (!item) return null
+              const wide = row.kind === 'continue'
+              return (
+                <HoverTarget key={rec.itemId} item={item} recommendation={rec}>
+                  <PosterCard
+                    title={item.title}
+                    subtitle={wide ? undefined : item.year ? String(item.year) : undefined}
+                    imageUrl={wide ? artwork.backdrop(item, 320) : artwork.poster(item, 180)}
+                    aspect={wide ? 'wide' : 'poster'}
+                    progress={wide ? progressOf(item) : undefined}
+                    progressLabel={t('title.progress')}
+                    onSelect={() => navigate(`/title/${item.id}`)}
+                  />
+                </HoverTarget>
+              )
+            })}
+          </Rail>
+        ))}
+      </Page>
+    </HoverPreviewProvider>
   )
+}
+
+/** Hover zone around a card: opens the desktop preview after a short rest (mouse only). */
+function HoverTarget(props: {
+  item: LibraryItem
+  recommendation: Recommendation
+  children: ReactNode
+}) {
+  const { item, recommendation, children } = props
+  const preview = useHoverPreview()
+  return <div {...preview.bind(item, recommendation)}>{children}</div>
 }
 
 function Hero(props: { item: LibraryItem; recommendation: Recommendation }) {
