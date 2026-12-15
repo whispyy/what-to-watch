@@ -124,6 +124,14 @@ export const en = {
     mediaDirect: 'Directly from Jellyfin',
     version: 'Version',
     playground: 'Open the UI kit playground',
+    checkTitle: 'Recommendation check',
+    checkIntro:
+      'Replays your recent watches: would we have picked them the day before? Runs on this device only.',
+    checkRun: 'Run the check',
+    checkRunning: 'Checking…',
+    checkResult: '{hits} of your last {cases} watches were in our top {k}.',
+    checkBaselines: 'Random picks: about {random}. Highest rated first: {quality}.',
+    checkEmpty: 'Finish watching a few titles first, then try again.',
     privacy: 'Privacy',
     youtubeAuto: 'Load YouTube trailers automatically',
     youtubeAutoHint:

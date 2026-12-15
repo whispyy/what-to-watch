@@ -11,6 +11,7 @@ export type * from './library/types.ts'
 export * from './media.ts'
 export * from './net/serverUrl.ts'
 export * from './prefs.ts'
+export * from './recommender/evaluate.ts'
 export * from './recommender/interactions.ts'
 export * from './recommender/recommend.ts'
 export {

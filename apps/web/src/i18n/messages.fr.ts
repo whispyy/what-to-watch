@@ -126,6 +126,14 @@ export const fr: Messages = {
     mediaDirect: 'Directement depuis Jellyfin',
     version: 'Version',
     playground: 'Ouvrir le terrain de jeu du kit UI',
+    checkTitle: 'Vérifier les suggestions',
+    checkIntro:
+      'Rejoue vos derniers visionnages : les aurions-nous suggérés la veille ? Calculé sur cet appareil uniquement.',
+    checkRun: 'Lancer la vérification',
+    checkRunning: 'Vérification…',
+    checkResult: '{hits} de vos {cases} derniers visionnages étaient dans notre top {k}.',
+    checkBaselines: 'Au hasard : environ {random}. Les mieux notés d’abord : {quality}.',
+    checkEmpty: 'Terminez d’abord quelques titres, puis réessayez.',
     privacy: 'Confidentialité',
     youtubeAuto: 'Charger automatiquement les bandes-annonces YouTube',
     youtubeAutoHint:

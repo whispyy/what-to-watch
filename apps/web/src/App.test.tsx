@@ -231,6 +231,16 @@ describe('App', () => {
     }
   })
 
+  it('runs the on-device recommendation check from Me', async () => {
+    state.session = SESSION
+    renderApp()
+    await screen.findByRole('article', { name: 'Glass Horizon' })
+    fireEvent.click(screen.getByRole('button', { name: 'Me' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Run the check' }))
+    expect(await screen.findByText(/of your last 2 watches were in our top 20\./)).toBeTruthy()
+    expect(screen.getByText(/Random picks: about \d+\. Highest rated first: \d+\./)).toBeTruthy()
+  })
+
   it('opens the installed app offline with the last known session instead of an error', async () => {
     localStorage.setItem('wtw.session', JSON.stringify(SESSION))
     localStorage.setItem(

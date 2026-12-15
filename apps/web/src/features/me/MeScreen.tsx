@@ -9,6 +9,7 @@ import { idbDelete } from '../../lib/idb.ts'
 import { setYoutubeAuto, useYoutubeAuto } from '../player/playbackPrefs.ts'
 import { useInstallOption } from '../pwa/install.ts'
 import { useSession } from '../session/SessionContext.tsx'
+import { RecommendationCheck } from './RecommendationCheck.tsx'
 
 export function MeScreen() {
   const { t, locale, setLocale } = useI18n()
@@ -79,6 +80,11 @@ export function MeScreen() {
             </Chip>
           ))}
         </Row>
+      </Section>
+
+      <Section aria-labelledby="me-check">
+        <SectionTitle id="me-check">{t('me.checkTitle')}</SectionTitle>
+        <RecommendationCheck />
       </Section>
 
       <Section aria-labelledby="me-privacy">

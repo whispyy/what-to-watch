@@ -57,6 +57,8 @@ export interface RecommendOutput {
   rows: Row[]
   /** Number of titles with a positive signal (drives the cold-start ramp; useful for UI hints). */
   positiveCount: number
+  /** Every candidate id by blended score, before diversification (used by the evaluation). */
+  ranking: string[]
 }
 
 export const TUNING = {
@@ -269,7 +271,7 @@ export function recommend(input: RecommendInput): RecommendOutput {
     ),
   })
 
-  return { feed, rows, positiveCount: positives.length }
+  return { feed, rows, positiveCount: positives.length, ranking: candidates.map((c) => c.item.id) }
 }
 
 // ---- helpers ------------------------------------------------------------------------------------
@@ -285,9 +287,22 @@ function percentileByKind(candidates: Scored[]): Map<string, number> {
   const out = new Map<string, number>()
   const rank = (group: Scored[]) => {
     const sorted = [...group].sort((a, b) => a.content - b.content)
-    sorted.forEach((c, index) => {
-      out.set(c.item.id, sorted.length > 1 ? index / (sorted.length - 1) : 0.5)
-    })
+    const last = sorted.length - 1
+    // Ties share their average rank: titles with nothing in common with the profile (often many, all at 0)
+    // must not get arbitrary, sometimes high, percentiles from their array position.
+    let start = 0
+    while (start < sorted.length) {
+      let end = start
+      while (
+        end + 1 < sorted.length &&
+        Math.abs((sorted[end + 1] as Scored).content - (sorted[start] as Scored).content) < 1e-9
+      ) {
+        end++
+      }
+      const percentile = last > 0 ? (start + end) / 2 / last : 0.5
+      for (let i = start; i <= end; i++) out.set((sorted[i] as Scored).item.id, percentile)
+      start = end + 1
+    }
   }
   const movies = candidates.filter((c) => c.item.kind === 'movie')
   const series = candidates.filter((c) => c.item.kind === 'series')
