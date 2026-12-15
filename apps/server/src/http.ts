@@ -55,24 +55,17 @@ export function deviceName(userAgent: string | undefined): string {
 }
 
 /**
- * CSRF defence for cookie-authenticated, state-changing requests: a custom header (cross-site pages cannot send it
- * without a CORS preflight we never answer) plus, when present, an Origin matching the host the browser used.
- * Compares against X-Forwarded-Host so it works behind TLS-terminating reverse proxies.
+ * CSRF defence for cookie-authenticated, state-changing requests, independent of reverse-proxy setup:
+ * 1. A custom header: cross-site pages cannot send it without a CORS preflight, which we never answer.
+ * 2. Fetch Metadata: browsers label cross-site requests `Sec-Fetch-Site: cross-site`, and proxies don't touch it.
+ * 3. (Elsewhere) SameSite=Lax session cookies.
+ * We deliberately don't compare Origin with Host: nginx's default proxy config and Vite's dev proxy rewrite Host,
+ * which would reject legitimate requests.
  */
 export const csrfGuard: MiddlewareHandler = async (c, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) return next()
   if (c.req.header(CSRF_HEADER) !== '1') return c.json({ error: 'csrf' }, 403)
-  const origin = c.req.header('origin')
-  if (origin) {
-    const host = c.req.header('x-forwarded-host') ?? c.req.header('host') ?? new URL(c.req.url).host
-    let originHost: string | null = null
-    try {
-      originHost = new URL(origin).host
-    } catch {
-      // malformed Origin
-    }
-    if (originHost !== host) return c.json({ error: 'csrf' }, 403)
-  }
+  if (c.req.header('sec-fetch-site') === 'cross-site') return c.json({ error: 'csrf' }, 403)
   return next()
 }
 

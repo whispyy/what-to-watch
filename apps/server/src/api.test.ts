@@ -102,7 +102,7 @@ describe('auth', () => {
     expect(throttled.headers.get('retry-after')).toMatch(/^\d+$/)
   })
 
-  it('rejects state-changing requests without the CSRF header or from another origin', async () => {
+  it('rejects state-changing requests without the CSRF header or flagged cross-site by the browser', async () => {
     const { call } = setup()
     const body = { username: 'alice', password: 'alice' }
     expect((await call('/api/auth/login', { method: 'POST', body, csrf: false })).status).toBe(403)
@@ -111,10 +111,24 @@ describe('auth', () => {
         await call('/api/auth/login', {
           method: 'POST',
           body,
-          headers: { origin: 'https://evil.example' },
+          headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
         })
       ).status,
     ).toBe(403)
+  })
+
+  it('accepts same-origin requests even when a reverse proxy rewrote Host (nginx default, Vite dev proxy)', async () => {
+    const { call } = setup()
+    const res = await call('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'alice', password: 'alice' },
+      headers: {
+        origin: 'https://wtw.example.com',
+        host: 'what-to-watch:8097',
+        'sec-fetch-site': 'same-origin',
+      },
+    })
+    expect(res.status).toBe(200)
   })
 
   it('describes the locked server for the sign-in screen', async () => {

@@ -1,4 +1,10 @@
-import { type AuthenticationResult, isSupportedVersion, JellyfinError } from '@wtw/core'
+import {
+  type AuthenticationResult,
+  isSupportedVersion,
+  JellyfinError,
+  type ServerProbe,
+  type SessionView,
+} from '@wtw/core'
 import { type Context, Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { COOKIE, clientIp, cookieOptions, deviceName } from '../http.ts'
@@ -17,11 +23,6 @@ interface QuickConnectState {
 }
 
 const QUICK_CONNECT_MAX_AGE = 5 * 60
-
-export interface SessionView {
-  user: { id: string; name: string }
-  server: { id: string; name: string; publicUrl: string }
-}
 
 export function sessionView(services: Services, session: Session): SessionView {
   return {
@@ -100,7 +101,7 @@ export function authRoutes(services: Services) {
   routes.get('/server', async (c) => {
     const result = await probe(c, c.req.query('url'))
     if ('error' in result) return result.error
-    return c.json({
+    return c.json<ServerProbe>({
       url: services.config.jellyfinUrl ? null : result.url,
       locked: services.config.jellyfinUrl !== null,
       name: result.info.ServerName ?? 'Jellyfin',

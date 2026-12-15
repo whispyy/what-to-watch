@@ -37,6 +37,26 @@ export function Button(props: ButtonProps) {
   )
 }
 
+interface LinkButtonProps extends Omit<ComponentPropsWithRef<'a'>, 'children'> {
+  children: ReactNode
+  href: string
+  variant?: ButtonVariant
+  size?: ButtonSize
+  icon?: IconName
+  fullWidth?: boolean
+}
+
+/** A real link (navigation, new tab) that looks like a Button, e.g. "Play in Jellyfin". */
+export function LinkButton(props: LinkButtonProps) {
+  const { children, variant = 'primary', size = 'md', icon, fullWidth = false, ...rest } = props
+  return (
+    <StyledButton as="a" $variant={variant} $size={size} $fullWidth={fullWidth} {...rest}>
+      {icon && <Icon name={icon} size={ICON_SIZE[size]} />}
+      <span>{children}</span>
+    </StyledButton>
+  )
+}
+
 const VARIANTS: Record<ButtonVariant, RuleSet<object>> = {
   primary: css`
     background: ${Colors.accent.fill};
@@ -117,6 +137,7 @@ const StyledButton = styled.button<{
   font-weight: ${Typography.weight.semibold};
   letter-spacing: ${Typography.tracking.normal};
   white-space: nowrap;
+  text-decoration: none;
   ${pressable}
   ${focusRing}
   ${(p) => SIZES[p.$size]}

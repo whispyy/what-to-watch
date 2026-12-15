@@ -17,8 +17,10 @@ describe('i18n', () => {
   })
 
   it('interpolates variables and leaves unknown placeholders intact', () => {
-    expect(translate(en, 'feed.because', { title: 'Arrival' })).toBe('Because you watched Arrival')
-    expect(translate(fr, 'feed.because', {})).toBe('Parce que vous avez vu {title}')
+    expect(translate(en, 'reason.because', { title: 'Arrival' })).toBe(
+      'Because you watched Arrival',
+    )
+    expect(translate(fr, 'reason.because', {})).toBe('Parce que vous avez vu {title}')
   })
 
   it('prefers the stored locale, then the browser languages, then English', () => {

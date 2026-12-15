@@ -274,16 +274,28 @@ export function recommend(input: RecommendInput): RecommendOutput {
 
 // ---- helpers ------------------------------------------------------------------------------------
 
-/** Percentile of the content score within each media kind (series vectors are denser than movies'). */
+/** Below this many unwatched titles of a kind, its own percentile is meaningless (2 series → one gets 100%). */
+const MIN_KIND_POOL = 10
+
+/**
+ * Percentile of the content score. Ranked within each media kind when both pools are large enough (series vectors
+ * are denser than movies', recommender §5.6), otherwise across all candidates together.
+ */
 function percentileByKind(candidates: Scored[]): Map<string, number> {
   const out = new Map<string, number>()
-  for (const kind of ['movie', 'series'] as const) {
-    const group = candidates
-      .filter((c) => c.item.kind === kind)
-      .sort((a, b) => a.content - b.content)
-    group.forEach((c, index) => {
-      out.set(c.item.id, group.length > 1 ? index / (group.length - 1) : 0.5)
+  const rank = (group: Scored[]) => {
+    const sorted = [...group].sort((a, b) => a.content - b.content)
+    sorted.forEach((c, index) => {
+      out.set(c.item.id, sorted.length > 1 ? index / (sorted.length - 1) : 0.5)
     })
+  }
+  const movies = candidates.filter((c) => c.item.kind === 'movie')
+  const series = candidates.filter((c) => c.item.kind === 'series')
+  if (movies.length < MIN_KIND_POOL || series.length < MIN_KIND_POOL) {
+    rank(candidates)
+  } else {
+    rank(movies)
+    rank(series)
   }
   return out
 }
@@ -363,12 +375,15 @@ function explainCandidate(
     const { idx, val } = candidate.vector
     for (let k = 0; k < idx.length; k++) {
       const key = idx[k] as number
+      const block = space.features[key]?.block
+      // Era and audience rating help the score but make poor explanations ("because you watched X" for a
+      // title that only shares the decade).
+      if (block === 'decade' || block === 'rating') continue
       const contribution = (P[key] as number) * (val[k] as number)
       if (contribution > bestContribution) {
         bestContribution = contribution
         bestKey = key
       }
-      const block = space.features[key]?.block
       if ((block === 'director' || block === 'actor') && contribution > bestPersonContribution) {
         bestPersonContribution = contribution
         bestPersonKey = key
@@ -390,9 +405,9 @@ function explainCandidate(
         if (info.block === 'director')
           return { kind: 'director', name: info.label, title: like.title }
         if (info.block === 'actor') return { kind: 'actor', name: info.label, title: like.title }
-        if (info.block === 'genre' || info.block === 'tag')
+        if (info.block === 'genre' || info.block === 'tag' || info.block === 'studio')
           return { kind: 'feature', label: info.label, title: like.title }
-        return { kind: 'because', title: like.title }
+        return { kind: 'because', title: like.title } // writer
       }
     }
   }

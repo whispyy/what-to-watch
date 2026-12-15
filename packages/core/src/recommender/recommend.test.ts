@@ -314,3 +314,46 @@ describe('performance', () => {
     expect(elapsed).toBeLessThan(2000)
   })
 })
+
+describe('explanations', () => {
+  it('never explains a pick by era or audience rating alone', () => {
+    const items: LibraryItem[] = library().map((item) => ({
+      ...item,
+      year: 2020,
+      officialRating: 'PG-13',
+    }))
+    // A documentary sharing only the decade and rating with the watched titles.
+    items.push(
+      movie({
+        id: 'doc',
+        title: 'Ocean Doc',
+        genres: ['Documentary'],
+        tags: ['ocean'],
+        year: 2021,
+        officialRating: 'PG-13',
+      }),
+    )
+    const { feed } = recommend({ items, dismissed: [], userId: 'u1', now: NOW })
+    const doc = feed.find((r) => r.itemId === 'doc')
+    expect(doc?.reason.kind === 'fresh' || doc?.reason.kind === 'quality').toBe(true)
+  })
+})
+
+describe('small candidate pools', () => {
+  it('does not crown a weak series just because few series are unwatched', () => {
+    const series = (id: string, title: string, genres: string[], tags: string[]): LibraryItem => ({
+      ...movie({ id, title, genres, tags }),
+      kind: 'series',
+      episodeCount: 10,
+    })
+    const items = [
+      ...library(),
+      series('cooking', 'Family Recipes', ['Documentary', 'Family'], ['cooking']),
+      series('farm', 'The Commune', ['Comedy'], ['friendship']),
+    ]
+    const { feed } = recommend({ items, dismissed: [], userId: 'u1', now: NOW })
+    const top3 = feed.slice(0, 3).map((r) => r.itemId)
+    expect(top3).not.toContain('cooking')
+    expect(top3).not.toContain('farm')
+  })
+})

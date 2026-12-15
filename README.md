@@ -2,7 +2,7 @@
 
 A self-hosted, mobile-first "what should I watch tonight?" companion for **Jellyfin**. Each household member signs in with their own Jellyfin account and gets a vertical trailer feed of the **unwatched** titles in their library, ranked by a small built-in recommender that explains its picks. Play opens the title in Jellyfin, and in-app playback comes later.
 
-> Status: **Phase 0 (foundations)**. The UI kit, app shell, backend skeleton and both deployment targets are in place. Jellyfin sign-in, sync and the real feed arrive in Phase 1. See [`docs/overview.md`](docs/overview.md).
+> Status: **Phase 1 (MVP)**. Sign in with Jellyfin, get a personalised vertical trailer feed, browse rows, open title pages, search, and play in Jellyfin. See [`docs/overview.md`](docs/overview.md).
 
 ## Stack
 
@@ -25,6 +25,7 @@ Requires **Node 22.18+** (`.nvmrc`). Adding or updating dependencies needs **npm
 npm ci                # installs exactly the lockfile; install scripts are disabled (.npmrc)
 cp .env.example .env  # optional
 npm run dev           # API on :8097 + Vite on :5173 (reachable from your phone on the LAN)
+npm run dev:mock      # same, plus a fake Jellyfin on :8096 — sign in as alice/alice (history) or bob/bob (new user)
 ```
 
 - App: http://localhost:5173 · UI kit playground: http://localhost:5173/playground (dev only)
@@ -41,14 +42,15 @@ npm run dev           # API on :8097 + Vite on :5173 (reachable from your phone 
 docker build -t what-to-watch .
 docker run -d --name what-to-watch -p 8097:8097 \
   -e JELLYFIN_URL=http://192.168.1.20:8096 \
+  -e SESSION_SECRET="$(openssl rand -hex 32)" \
   what-to-watch
 ```
 
-Put it behind your HTTPS reverse proxy (needed for home-screen install). Media is proxied through the app, so the Jellyfin token never reaches the browser. In Jellyfin, add the app's address to **Networking → Known proxies**.
+Put it behind your HTTPS reverse proxy (needed for home-screen install) and set `SESSION_SECRET`. Media is proxied through the app, so the Jellyfin token never reaches the browser. In Jellyfin, add the app's address to **Networking → Known proxies**. The reverse proxy must not send `Referrer-Policy: no-referrer`, because YouTube embeds fail with it.
 
 ### Vercel (Jellyfin must be reachable on public HTTPS)
 
-Import the repository in Vercel. `vercel.json` is already set up: `npm run build:vercel` assembles `.vercel/output` (Build Output API v3) with the SPA on the CDN and one Node.js function for `/api/*`. Set `JELLYFIN_URL` (https) in the project's environment variables. Vercel runs in **direct media mode**: posters and video load straight from your Jellyfin server, so nothing heavy flows through Vercel. Trade-offs are in ADR-001.
+Import the repository in Vercel. `vercel.json` is already set up: `npm run build:vercel` assembles `.vercel/output` (Build Output API v3) with the SPA on the CDN and one Node.js function for `/api/*`. Set `JELLYFIN_URL` (https) and `SESSION_SECRET` in the project's environment variables. Vercel runs in **direct media mode**: posters and video load straight from your Jellyfin server, so nothing heavy flows through Vercel. Trade-offs are in ADR-001.
 
 ### Configuration
 
@@ -57,7 +59,8 @@ Import the repository in Vercel. `vercel.json` is already set up: `npm run build
 | `JELLYFIN_URL` | *(empty)* | Lock to one Jellyfin server. Empty: users type their server at sign-in. |
 | `ALLOW_PRIVATE_NETWORK` | `true` (Docker/dev), `false` (Vercel) | Whether user-typed server URLs may be LAN addresses (SSRF guard) |
 | `PORT` | `8097` | Node server port |
-| `SESSION_SECRET` | *(Phase 1)* | Session cookie encryption key |
+| `SESSION_SECRET` | random per start (Docker), **required on Vercel** | Session cookie encryption key, 32+ chars (`openssl rand -hex 32`). Set it on Docker too, or users are signed out on every restart. |
+| `JELLYFIN_PUBLIC_URL` | `JELLYFIN_URL` | Jellyfin address as phones see it (deep links, direct media), when the app reaches Jellyfin by a LAN address |
 | `TMDB_API_KEY` | *(optional)* | Better trailers and recommendations |
 
 ## Licence

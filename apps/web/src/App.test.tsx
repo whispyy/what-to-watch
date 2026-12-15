@@ -1,48 +1,228 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { LibraryItem, PersonRef, SessionView } from '@wtw/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.tsx'
 
+/** App-level flows against a fake /api: sign in, personalised feed, not interested + undo, title page, sign out. */
+
+const SESSION: SessionView = {
+  user: { id: 'u1', name: 'alice' },
+  server: { id: 'srv', name: 'Home Jellyfin', publicUrl: 'https://jellyfin.example.com' },
+}
+
+const director: PersonRef = { id: 'd1', name: 'Mara Venn', role: 'director' }
+const base = {
+  genres: ['Science Fiction'],
+  tags: ['space station'],
+  studios: ['Northlight'],
+  providerIds: {},
+  images: {},
+  trailers: { localCount: 0, youtube: [] },
+  runtimeMinutes: 110,
+  dateAdded: '2026-01-01T00:00:00Z',
+  communityRating: 7.5,
+}
+const ITEMS: LibraryItem[] = [
+  {
+    ...base,
+    id: 'a1',
+    kind: 'movie',
+    title: 'Orbital Drift',
+    people: [director],
+    userData: { played: true, playCount: 1, favorite: false, lastPlayed: '2026-12-01T00:00:00Z' },
+  },
+  {
+    ...base,
+    id: 'a2',
+    kind: 'movie',
+    title: 'The Quiet Signal',
+    people: [director],
+    userData: { played: true, playCount: 1, favorite: false, lastPlayed: '2026-11-01T00:00:00Z' },
+  },
+  {
+    ...base,
+    id: 'b1',
+    kind: 'movie',
+    title: 'Glass Horizon',
+    people: [director],
+    overview: 'Terraformers on a glass-domed colony.',
+    userData: { played: false, playCount: 0, favorite: false },
+  },
+  {
+    ...base,
+    id: 'c1',
+    kind: 'movie',
+    title: 'Best Man Down',
+    genres: ['Comedy'],
+    tags: ['wedding'],
+    studios: ['Sunny'],
+    people: [],
+    userData: { played: false, playCount: 0, favorite: false },
+  },
+]
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+let state: { session: SessionView | null; notInterested: string[] }
+
 beforeEach(() => {
+  state = { session: null, notInterested: [] }
+  localStorage.setItem('wtw.locale', 'en')
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
-      Response.json({
-        target: 'dev',
-        version: '0.1.0',
-        mediaMode: 'proxy',
-        features: { clips: false, backgroundSync: false },
-        lockedServer: null,
-      }),
-    ),
+    vi.fn(async (input: string, init: RequestInit = {}) => {
+      const url = new URL(input, 'http://app.test')
+      const method = init.method ?? 'GET'
+      if (url.pathname === '/api/config') {
+        return json({
+          target: 'docker',
+          version: '0.1.0',
+          mediaMode: 'proxy',
+          features: { clips: false, backgroundSync: false },
+          lockedServer: { url: 'https://jellyfin.example.com' },
+        })
+      }
+      if (url.pathname === '/api/auth/session')
+        return state.session ? json(state.session) : json({ error: 'unauthenticated' }, 401)
+      if (url.pathname === '/api/auth/server') {
+        return json({
+          url: null,
+          locked: true,
+          name: 'Home Jellyfin',
+          version: '10.11.11',
+          quickConnect: true,
+        })
+      }
+      if (url.pathname === '/api/auth/login' && method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { password: string }
+        if (body.password !== 'secret') return json({ error: 'invalid_credentials' }, 401)
+        state.session = SESSION
+        return json(SESSION)
+      }
+      if (url.pathname === '/api/auth/logout') {
+        state.session = null
+        return new Response(null, { status: 204 })
+      }
+      if (!state.session) return json({ error: 'unauthenticated' }, 401)
+      if (url.pathname === '/api/library')
+        return json({ items: ITEMS, total: ITEMS.length, startIndex: 0 })
+      if (url.pathname === '/api/prefs') return json({ notInterested: state.notInterested })
+      const notInterested = /^\/api\/prefs\/not-interested\/(\w+)$/.exec(url.pathname)
+      if (notInterested && method === 'PUT') {
+        const { value } = JSON.parse(String(init.body)) as { value: boolean }
+        const id = notInterested[1] as string
+        state.notInterested = value
+          ? [...state.notInterested, id]
+          : state.notInterested.filter((x) => x !== id)
+        return json({ notInterested: state.notInterested })
+      }
+      const item = /^\/api\/items\/(\w+)$/.exec(url.pathname)
+      if (item) {
+        const found = ITEMS.find((i) => i.id === item[1])
+        return found
+          ? json({
+              item: found,
+              cast: [{ id: 'p1', name: 'Ines Aldana', role: 'actor', character: 'Engineer' }],
+            })
+          : json({ error: 'not_found' }, 404)
+      }
+      return json({ error: 'not_found' }, 404)
+    }),
   )
-  localStorage.setItem('wtw.locale', 'en')
 })
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   localStorage.clear()
+  window.history.replaceState(null, '', '/')
 })
 
-describe('App shell', () => {
-  it('opens on the For you feed and navigates between tabs', async () => {
-    render(<App />)
-    expect(screen.getByRole('button', { name: 'For you' }).getAttribute('aria-current')).toBe(
-      'page',
-    )
-    expect(screen.getByRole('heading', { name: 'Dune: Part Two' })).toBeTruthy()
+function renderApp() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <App />
+    </QueryClientProvider>,
+  )
+}
 
-    fireEvent.click(screen.getByRole('button', { name: 'Me' }))
-    expect(await screen.findByText('Through this server')).toBeTruthy()
+describe('App', () => {
+  it('signs in with the locked server, warning after a wrong password', async () => {
+    renderApp()
+    expect(await screen.findByText('Connected to Home Jellyfin')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice' } })
+    fireEvent.change(screen.getByLabelText('Password', { selector: 'input' }), {
+      target: { value: 'nope' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('Wrong username or password.')).toBeTruthy()
+    expect(screen.getByText(/Jellyfin disables an account/)).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Password', { selector: 'input' }), {
+      target: { value: 'secret' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeTruthy()
   })
 
-  it('switches the whole interface to French', async () => {
-    render(<App />)
+  it('shows a personalised feed with reasons, and hides a title with undo', async () => {
+    state.session = SESSION
+    renderApp()
+    const first = await screen.findByRole('article', { name: 'Glass Horizon' })
+    expect(
+      within(first).getByText(/Directed by Mara Venn, like (Orbital Drift|The Quiet Signal)/),
+    ).toBeTruthy()
+    expect(within(first).getByRole('link', { name: 'Play' }).getAttribute('href')).toBe(
+      'https://jellyfin.example.com/web/#/details?id=b1&serverId=srv',
+    )
+    // Watched titles never appear.
+    expect(screen.queryByRole('article', { name: 'Orbital Drift' })).toBeNull()
+
+    fireEvent.click(within(first).getByRole('button', { name: 'Not interested' }))
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'Glass Horizon' })).toBeNull())
+    expect(state.notInterested).toEqual(['b1'])
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await screen.findByRole('article', { name: 'Glass Horizon' })).toBeTruthy()
+    await waitFor(() => expect(state.notInterested).toEqual([]))
+  })
+
+  it('opens a title page with cast, and goes back', async () => {
+    state.session = SESSION
+    renderApp()
+    const first = await screen.findByRole('article', { name: 'Glass Horizon' })
+    fireEvent.click(within(first).getByRole('button', { name: 'Details' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Glass Horizon' })).toBeTruthy()
+    expect(await screen.findByText('Ines Aldana')).toBeTruthy()
+    expect(window.location.pathname).toBe('/title/b1')
+    act(() => screen.getByRole('button', { name: 'Back' }).click())
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+  })
+
+  it('searches the library instantly and signs out', async () => {
+    state.session = SESSION
+    renderApp()
+    await screen.findByRole('article', { name: 'Glass Horizon' })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'mara' } })
+    expect(await screen.findByRole('button', { name: 'Glass Horizon' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Best Man Down' })).toBeNull()
+
     fireEvent.click(screen.getByRole('button', { name: 'Me' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Français' }))
-    expect(screen.getByRole('navigation', { name: 'Navigation principale' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Pour vous' })).toBeTruthy()
-    expect(document.documentElement.lang).toBe('fr')
-    expect(localStorage.getItem('wtw.locale')).toBe('fr')
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByText('Sign in with Jellyfin')).toBeTruthy()
   })
 })
