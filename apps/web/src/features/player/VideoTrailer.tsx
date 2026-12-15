@@ -4,12 +4,22 @@ import styled from 'styled-components'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { useSound } from './SoundContext.tsx'
 
+/** Play only part of the media: a clip (D19). `loop` seeks back to `start`; otherwise it plays once. */
+export interface PlaybackWindow {
+  start: number
+  duration: number
+  loop: boolean
+}
+
 interface VideoTrailerProps {
   src: string
   poster?: string
+  window?: PlaybackWindow
   onPlaying: () => void
   onProgress: (fraction: number) => void
   onFail: () => void
+  /** A non-looping window reached its end. */
+  onEnded?: () => void
 }
 
 /**
@@ -17,13 +27,15 @@ interface VideoTrailerProps {
  * (iOS Low Power Mode, data saver), a tap-to-play button appears; that's allowed here because it's our own player.
  */
 export function VideoTrailer(props: VideoTrailerProps) {
-  const { src, poster, onPlaying, onProgress, onFail } = props
+  const { src, poster, window: clip, onPlaying, onProgress, onFail, onEnded } = props
   const { t } = useI18n()
   const videoRef = useRef<HTMLVideoElement>(null)
   const { muted, register, forceMuted } = useSound()
   const [blocked, setBlocked] = useState(false)
   const mutedRef = useRef(muted)
   mutedRef.current = muted
+  /** Effective window start: the planned one, unless the file turns out shorter than its metadata claims. */
+  const startRef = useRef(clip?.start ?? 0)
 
   useEffect(() => {
     const video = videoRef.current
@@ -67,13 +79,44 @@ export function VideoTrailer(props: VideoTrailerProps) {
         muted
         playsInline
         autoPlay
-        loop
+        loop={!clip}
         preload="metadata"
         disablePictureInPicture
+        onLoadedMetadata={(event) => {
+          // Media fragments (#t=) are only a hint; make sure a direct-play clip starts at its window.
+          const video = event.currentTarget
+          if (!clip) return
+          startRef.current = clip.start < video.duration - 1 ? clip.start : 0
+          if (Math.abs(video.currentTime - startRef.current) > 1)
+            video.currentTime = startRef.current
+        }}
         onPlaying={handlePlaying}
         onTimeUpdate={(event) => {
-          const { currentTime, duration } = event.currentTarget
-          if (duration > 0) onProgress(currentTime / duration)
+          const video = event.currentTarget
+          if (!clip) {
+            if (video.duration > 0) onProgress(video.currentTime / video.duration)
+            return
+          }
+          const elapsed = video.currentTime - startRef.current
+          onProgress(Math.min(1, Math.max(0, elapsed / clip.duration)))
+          if (elapsed < clip.duration) return
+          if (clip.loop) {
+            video.currentTime = startRef.current
+          } else {
+            video.pause()
+            onEnded?.()
+          }
+        }}
+        onEnded={(event) => {
+          // Media shorter than the window (or a transcode that stopped early) ends on its own.
+          if (!clip) return
+          const video = event.currentTarget
+          if (clip.loop) {
+            video.currentTime = startRef.current
+            void video.play()
+          } else {
+            onEnded?.()
+          }
         }}
         onError={onFail}
       />

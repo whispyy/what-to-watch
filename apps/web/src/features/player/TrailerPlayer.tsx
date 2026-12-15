@@ -1,15 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import type { LibraryItem } from '@wtw/core'
+import type { ClipInfo, LibraryItem } from '@wtw/core'
 import { Colors, KenBurnsImage, Motion } from '@wtw/ui'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
 import { Queries } from '../../api/queries.ts'
-import { VideoTrailer } from './VideoTrailer.tsx'
+import { type PlaybackWindow, VideoTrailer } from './VideoTrailer.tsx'
 import { YouTubeTrailer } from './YouTubeTrailer.tsx'
+
+export type TeaserKind = 'local' | 'youtube' | 'clip'
 
 type Source =
   | { kind: 'local'; key: string; url: string }
   | { kind: 'youtube'; key: string; videoId: string }
+  | { kind: 'clip'; key: string; url: string; window: PlaybackWindow }
 
 interface TrailerPlayerProps {
   item: LibraryItem
@@ -17,14 +20,17 @@ interface TrailerPlayerProps {
   active: boolean
   backdropUrl?: string
   onProgress?: (fraction: number) => void
+  /** What is on screen right now (null = the backdrop), so the UI can label a clip honestly. */
+  onTeaserChange?: (kind: TeaserKind | null) => void
 }
 
 /**
- * Teaser source ladder (D6): Jellyfin local trailer → YouTube trailer(s) → Ken Burns backdrop.
- * (The ~25 s clip from the media itself comes in Phase 2.) Each failure moves to the next source silently.
+ * Teaser source ladder (D6): Jellyfin local trailer → YouTube trailer(s) → ~25 s clip from the media itself →
+ * Ken Burns backdrop. Each failure moves to the next rung silently. The clip is only requested once every trailer
+ * has failed, so Jellyfin is never asked to stream or transcode when a trailer works.
  */
 export function TrailerPlayer(props: TrailerPlayerProps) {
-  const { item, active, backdropUrl, onProgress } = props
+  const { item, active, backdropUrl, onProgress, onTeaserChange } = props
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
   const [playingKey, setPlayingKey] = useState<string | null>(null)
   if (!active && playingKey !== null) setPlayingKey(null) // re-activation must fade in again, not flash
@@ -32,7 +38,7 @@ export function TrailerPlayer(props: TrailerPlayerProps) {
   const hasLocal = item.trailers.localCount > 0
   const local = useQuery({ ...Queries.localTrailer(item.id), enabled: active && hasLocal })
 
-  const sources = useMemo<Source[]>(() => {
+  const trailers = useMemo<Source[]>(() => {
     const list: Source[] = []
     if (local.data?.url)
       list.push({ kind: 'local', key: `local:${local.data.url}`, url: local.data.url })
@@ -41,27 +47,28 @@ export function TrailerPlayer(props: TrailerPlayerProps) {
     return list
   }, [local.data?.url, item.trailers.youtube])
 
-  // While the local trailer URL resolves, don't jump to YouTube.
+  // While the local trailer URL resolves, don't jump ahead.
   const waitingForLocal = hasLocal && local.isPending && active
+  const trailersExhausted = !waitingForLocal && trailers.every((source) => failed.has(source.key))
+  const clip = useQuery({ ...Queries.clip(item.id), enabled: active && trailersExhausted })
+
+  const sources = useMemo<Source[]>(
+    () => (clip.data ? [...trailers, clipSource(clip.data)] : trailers),
+    [trailers, clip.data],
+  )
   const current = waitingForLocal ? undefined : sources.find((source) => !failed.has(source.key))
   const fail = (key: string) => setFailed((previous) => new Set(previous).add(key))
   const progress = onProgress ?? (() => {})
+
+  const playingKind = active && current && playingKey === current.key ? current.kind : null
+  useEffect(() => onTeaserChange?.(playingKind), [playingKind, onTeaserChange])
 
   return (
     <Stage>
       <KenBurnsImage src={backdropUrl} paused={!active} />
       {active && current && (
         <Layer $visible={playingKey === current.key}>
-          {current.kind === 'local' ? (
-            <VideoTrailer
-              key={current.key}
-              src={current.url}
-              poster={backdropUrl}
-              onPlaying={() => setPlayingKey(current.key)}
-              onProgress={progress}
-              onFail={() => fail(current.key)}
-            />
-          ) : (
+          {current.kind === 'youtube' ? (
             <YouTubeTrailer
               key={current.key}
               videoId={current.videoId}
@@ -69,11 +76,42 @@ export function TrailerPlayer(props: TrailerPlayerProps) {
               onProgress={progress}
               onFail={() => fail(current.key)}
             />
+          ) : (
+            <VideoTrailer
+              key={current.key}
+              src={current.url}
+              poster={backdropUrl}
+              window={current.kind === 'clip' ? current.window : undefined}
+              onPlaying={() => setPlayingKey(current.key)}
+              onProgress={progress}
+              onFail={() => fail(current.key)}
+              // A transcoded clip plays once, then the backdrop returns (no second transcode).
+              onEnded={() => fail(current.key)}
+            />
           )}
         </Layer>
       )}
     </Stage>
   )
+}
+
+function clipSource(info: ClipInfo): Source {
+  if (info.mode === 'direct') {
+    // The media fragment lets the browser start fetching near the window; VideoTrailer also seeks explicitly.
+    return {
+      kind: 'clip',
+      key: `clip:${info.url}`,
+      url: `${info.url}#t=${info.startSeconds}`,
+      window: { start: info.startSeconds, duration: info.durationSeconds, loop: true },
+    }
+  }
+  // Transcoded streams already begin at the start point, so their timeline starts at 0.
+  return {
+    kind: 'clip',
+    key: `clip:${info.url}`,
+    url: info.url,
+    window: { start: 0, duration: info.durationSeconds, loop: false },
+  }
 }
 
 const Stage = styled.div`

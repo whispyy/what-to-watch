@@ -66,6 +66,8 @@ export const fr: Messages = {
     unmute: 'Activer le son',
     details: 'Détails',
     tapToPlay: 'Lire la bande-annonce',
+    sceneMovie: 'Extrait du film',
+    sceneSeries: 'Extrait de l’épisode 1',
     emptyTitle: 'Plus rien à suggérer',
     emptyDescription:
       'Vous avez vu ou masqué tout votre catalogue. Ajoutez des titres dans Jellyfin.',
@@ -91,6 +93,7 @@ export const fr: Messages = {
   },
   title: {
     trailer: 'Bande-annonce',
+    previewScene: 'Voir un extrait',
     cast: 'Distribution',
     directedBy: 'Réalisation',
     writtenBy: 'Scénario',

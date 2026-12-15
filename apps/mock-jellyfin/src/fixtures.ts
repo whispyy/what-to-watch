@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { BaseItemDto, BaseItemPerson, UserItemDataDto } from '@wtw/core'
+import type { BaseItemDto, BaseItemPerson, MediaSourceInfo, UserItemDataDto } from '@wtw/core'
 
 /**
  * Sample library for the mock server.
@@ -531,12 +531,69 @@ export function buildItems(userName: string, now = Date.now()): BaseItemDto[] {
       ImageTags: { Primary: idFor(`primary:${f.title}`).slice(0, 12) },
       BackdropImageTags: [idFor(`backdrop:${f.title}`).slice(0, 12)],
       Status: f.type === 'Series' ? 'Continuing' : null,
+      MediaSources:
+        f.type === 'Movie' ? [mediaSourceFor(`item:${f.title}`, f.minutes, isRemux(f))] : null,
     }
   })
 }
 
+/**
+ * Media files: R-rated fictional titles are "MKV remuxes" (HEVC/AC3, browsers can't play them → transcoded clip),
+ * everything else is browser-friendly MP4 (H.264/AAC → direct stream + seek).
+ */
+export function mediaSourceFor(seed: string, minutes: number, remux: boolean): MediaSourceInfo {
+  return {
+    Id: idFor(`ms:${seed}`),
+    Container: remux ? 'mkv' : 'mov,mp4,m4a,3gp,3g2,mj2',
+    Protocol: 'File',
+    IsRemote: false,
+    RunTimeTicks: minutes * TICKS,
+    SupportsDirectPlay: true,
+    SupportsDirectStream: true,
+    SupportsTranscoding: true,
+    MediaStreams: [
+      {
+        Type: 'Video',
+        Codec: remux ? 'hevc' : 'h264',
+        BitDepth: remux ? 10 : 8,
+        VideoRange: 'SDR',
+        Index: 0,
+      },
+      { Type: 'Audio', Codec: remux ? 'ac3' : 'aac', IsDefault: true, Index: 1 },
+    ],
+  }
+}
+
+export function isRemux(fixture: Fixture): boolean {
+  return fixture.studio !== 'Blender Studio' && fixture.certification === 'R'
+}
+
+/** S01E01 of a fixture series. */
+export function firstEpisodeOf(fixture: Fixture): BaseItemDto {
+  const seed = `episode:${fixture.title}:S01E01`
+  return {
+    Id: idFor(seed),
+    Name: `${fixture.title}: Pilot`,
+    Type: 'Episode',
+    SeriesId: idFor(`item:${fixture.title}`),
+    ParentIndexNumber: 1,
+    IndexNumber: 1,
+    RunTimeTicks: fixture.minutes * TICKS,
+    MediaSources: [mediaSourceFor(seed, fixture.minutes, false)],
+  }
+}
+
 export function findFixture(itemId: string): Fixture | undefined {
   return FIXTURES.find((f) => idFor(`item:${f.title}`) === itemId)
+}
+
+/** Any playable video id: a movie or a series' first episode. */
+export function isPlayableId(itemId: string): boolean {
+  return FIXTURES.some(
+    (f) =>
+      (f.type === 'Movie' && idFor(`item:${f.title}`) === itemId) ||
+      (f.type === 'Series' && idFor(`episode:${f.title}:S01E01`) === itemId),
+  )
 }
 
 export function personName(personId: string): string | undefined {

@@ -64,6 +64,8 @@ export const en = {
     unmute: 'Unmute',
     details: 'Details',
     tapToPlay: 'Play trailer',
+    sceneMovie: 'Scene from the film',
+    sceneSeries: 'Scene from episode 1',
     emptyTitle: 'Nothing left to suggest',
     emptyDescription:
       'You’ve watched or hidden everything in your library. Add more titles in Jellyfin.',
@@ -89,6 +91,7 @@ export const en = {
   },
   title: {
     trailer: 'Trailer',
+    previewScene: 'Preview a scene',
     cast: 'Cast',
     directedBy: 'Directed by',
     writtenBy: 'Written by',

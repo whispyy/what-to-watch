@@ -5,7 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: true, // reachable from a phone on the LAN during development
-    proxy: { '/api': 'http://localhost:8097' },
+    // scripts/dev.mjs passes the API port, so several dev stacks can coexist.
+    proxy: { '/api': `http://localhost:${process.env.WTW_API_PORT ?? 8097}` },
   },
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: true },
 })

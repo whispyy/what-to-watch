@@ -12,7 +12,7 @@ export type DeploymentTarget = 'docker' | 'vercel' | 'dev'
 export type MediaMode = 'proxy' | 'direct'
 
 export interface AppFeatures {
-  /** Pre-generated teaser clips (ffmpeg). Needs a long-running server. */
+  /** Teaser clips from the media itself (direct play + seek, or a short Jellyfin transcode). */
   clips: boolean
   /** Per-user Jellyfin WebSocket kept open by the server. */
   backgroundSync: boolean
@@ -28,9 +28,9 @@ export interface AppConfig {
 }
 
 const CAPABILITIES: Record<DeploymentTarget, Pick<AppConfig, 'mediaMode' | 'features'>> = {
-  docker: { mediaMode: 'proxy', features: { clips: false, backgroundSync: false } },
-  dev: { mediaMode: 'proxy', features: { clips: false, backgroundSync: false } },
-  vercel: { mediaMode: 'direct', features: { clips: false, backgroundSync: false } },
+  docker: { mediaMode: 'proxy', features: { clips: true, backgroundSync: false } },
+  dev: { mediaMode: 'proxy', features: { clips: true, backgroundSync: false } },
+  vercel: { mediaMode: 'direct', features: { clips: true, backgroundSync: false } },
 }
 
 export function capabilitiesFor(

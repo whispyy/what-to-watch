@@ -1,6 +1,7 @@
 import type {
   AppConfig,
   AppPrefs,
+  ClipInfo,
   ItemDetail,
   LibraryPage,
   QuickConnectPoll,
@@ -49,6 +50,9 @@ export const Api = {
 
   localTrailer: (id: string, signal?: AbortSignal) =>
     apiFetch<{ url: string }>(`/api/items/${encodeURIComponent(id)}/local-trailer`, { signal }),
+
+  clip: (id: string, signal?: AbortSignal) =>
+    apiFetch<ClipInfo>(`/api/items/${encodeURIComponent(id)}/clip`, { signal }),
 
   prefs: (signal?: AbortSignal) => apiFetch<AppPrefs>('/api/prefs', { signal }),
 

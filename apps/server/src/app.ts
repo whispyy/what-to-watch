@@ -10,7 +10,15 @@ import { libraryRoutes } from './routes/library.ts'
 import { mediaRoutes } from './routes/media.ts'
 import { type AppDeps, type AppEnv, createServices } from './services.ts'
 
-const AUTHED_PATHS = ['/library', '/items/*', '/prefs', '/prefs/*', '/img/*', '/video/*'] as const
+const AUTHED_PATHS = [
+  '/library',
+  '/items/*',
+  '/prefs',
+  '/prefs/*',
+  '/img/*',
+  '/video/*',
+  '/clip-stream/*',
+] as const
 
 /**
  * The runtime-agnostic HTTP app (Web-standard Request/Response).

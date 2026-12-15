@@ -28,6 +28,8 @@ npm run dev           # API on :8097 + Vite on :5173 (reachable from your phone 
 npm run dev:mock      # same, plus a fake Jellyfin on :8096 — sign in as alice/alice (history) or bob/bob (new user)
 ```
 
+With the mock, set `MOCK_VIDEO_FILE=/path/to/small-h264.mp4` to make trailers and clips really play. `PORT` and `MOCK_JELLYFIN_PORT` change the ports.
+
 - App: http://localhost:5173 · UI kit playground: http://localhost:5173/playground (dev only)
 - `npm run check`: lint (Biome) + type-check (tsc) + tests (Vitest)
 - `npm run build`: production bundles (`apps/web/dist`, `apps/server/dist`)

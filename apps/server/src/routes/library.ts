@@ -1,6 +1,10 @@
 import {
+  CLIP_DURATION_SECONDS,
+  type ClipInfo,
+  clipStartSeconds,
   decodePrefs,
   encodePrefs,
+  isBrowserPlayable,
   mapLibraryItem,
   mapPeople,
   PREFS_CLIENT,
@@ -9,6 +13,7 @@ import {
 } from '@wtw/core'
 import { Hono } from 'hono'
 import type { AppEnv, Services } from '../services.ts'
+import { randomToken } from '../session.ts'
 
 /** Library, title details, local trailers and per-user preferences. All require a session (see app.ts). */
 
@@ -57,6 +62,60 @@ export function libraryRoutes(services: Services) {
       session.deviceName,
     )
     return c.json({ url: direct.videoStreamUrl(trailer.Id, session.token) })
+  })
+
+  // Teaser clip from the media itself (D6, D19): direct stream + seek when the browser can play the file,
+  // otherwise a short Jellyfin transcode starting at the spoiler-safe point. Series use S01E01.
+  routes.get('/items/:id/clip', async (c) => {
+    const id = c.req.param('id')
+    if (!ITEM_ID.test(id)) return c.json({ error: 'invalid_id' }, 400)
+    const session = c.get('session')
+    const jellyfin = c.get('jellyfin')
+    const item = await jellyfin.mediaInfo(session.userId, id)
+    if (!item) return c.json({ error: 'not_found' }, 404)
+    const target =
+      item.Type === 'Series'
+        ? await jellyfin.firstEpisode(session.userId, id)
+        : item.Type === 'Movie'
+          ? item
+          : null
+    const source = target?.MediaSources?.[0]
+    const runtimeTicks = source?.RunTimeTicks ?? target?.RunTimeTicks
+    if (!target?.Id || !source?.Id || !runtimeTicks) return c.json({ error: 'not_found' }, 404)
+
+    const startSeconds = clipStartSeconds(runtimeTicks / 10_000_000)
+    const direct = services.config.target === 'vercel'
+    const browserPlayable = isBrowserPlayable(source)
+    if (!browserPlayable && source.SupportsTranscoding === false)
+      return c.json({ error: 'not_found' }, 404)
+    const publicClient = services.client(
+      services.publicUrl(session),
+      session.deviceId,
+      session.deviceName,
+    )
+
+    let url: string
+    if (browserPlayable) {
+      url = direct
+        ? publicClient.videoStreamUrl(target.Id, session.token, source.Id)
+        : `/api/video/${target.Id}?ms=${source.Id}`
+    } else {
+      url = direct
+        ? publicClient.transcodedClipUrl(target.Id, {
+            mediaSourceId: source.Id,
+            startSeconds,
+            deviceId: session.deviceId,
+            playSessionId: randomToken(8),
+            apiKey: session.token,
+          })
+        : `/api/clip-stream/${target.Id}?ms=${source.Id}&start=${startSeconds}`
+    }
+    return c.json<ClipInfo>({
+      url,
+      startSeconds,
+      durationSeconds: CLIP_DURATION_SECONDS,
+      mode: browserPlayable ? 'direct' : 'transcode',
+    })
   })
 
   routes.get('/prefs', async (c) => {

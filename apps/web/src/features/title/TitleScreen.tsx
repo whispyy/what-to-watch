@@ -112,9 +112,10 @@ export function TitleScreen(props: { id: string }) {
           >
             {t('feed.play')}
           </LinkButton>
-          {hasTrailer && !trailerOn && (
+          {!trailerOn && (
+            // Without a trailer, the player falls back to a scene from the media itself (D6).
             <Button variant="secondary" icon="play" size="lg" onClick={() => setTrailerOn(true)}>
-              {t('title.trailer')}
+              {hasTrailer ? t('title.trailer') : t('title.previewScene')}
             </Button>
           )}
         </Actions>

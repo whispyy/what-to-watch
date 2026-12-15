@@ -1,4 +1,5 @@
 export type * from './api.ts'
+export * from './clip.ts'
 export * from './config.ts'
 export * from './jellyfin/authorization.ts'
 export * from './jellyfin/client.ts'
