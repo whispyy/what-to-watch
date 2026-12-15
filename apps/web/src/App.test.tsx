@@ -212,6 +212,26 @@ describe('App', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/'))
   })
 
+  it('opens the installed app offline with the last known session instead of an error', async () => {
+    localStorage.setItem('wtw.session', JSON.stringify(SESSION))
+    localStorage.setItem(
+      'wtw.config',
+      JSON.stringify({
+        target: 'docker',
+        version: '0.1.0',
+        mediaMode: 'proxy',
+        features: { clips: true, backgroundSync: false },
+        lockedServer: null,
+      }),
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
+    )
+    renderApp()
+    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeTruthy()
+  })
+
   it('searches the library instantly and signs out', async () => {
     state.session = SESSION
     renderApp()

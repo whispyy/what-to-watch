@@ -123,6 +123,10 @@ export const en = {
     mediaDirect: 'Directly from Jellyfin',
     version: 'Version',
     playground: 'Open the UI kit playground',
+    installTitle: 'Install the app',
+    installButton: 'Install What to Watch',
+    installIos: 'On iPhone or iPad: tap Share, then “Add to Home Screen”.',
+    installHint: 'Opens full screen from your home screen, like a regular app.',
   },
   language: { en: 'English', fr: 'Français' },
 } as const

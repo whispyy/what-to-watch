@@ -48,7 +48,7 @@ docker run -d --name what-to-watch -p 8097:8097 \
   what-to-watch
 ```
 
-Put it behind your HTTPS reverse proxy (needed for home-screen install) and set `SESSION_SECRET`. Media is proxied through the app, so the Jellyfin token never reaches the browser. In Jellyfin, add the app's address to **Networking → Known proxies**. The reverse proxy must not send `Referrer-Policy: no-referrer`, because YouTube embeds fail with it.
+Put it behind your HTTPS reverse proxy (needed to install the app on a phone: Me → Install, or Share → Add to Home Screen on iOS) and set `SESSION_SECRET`. Media is proxied through the app, so the Jellyfin token never reaches the browser. In Jellyfin, add the app's address to **Networking → Known proxies**. The reverse proxy must not send `Referrer-Policy: no-referrer`, because YouTube embeds fail with it.
 
 ### Vercel (Jellyfin must be reachable on public HTTPS)
 

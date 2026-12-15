@@ -18,6 +18,11 @@ const indexPath = resolve(staticDir, 'index.html')
 
 if (existsSync(indexPath)) {
   const indexHtml = await readFile(indexPath, 'utf8')
+  // The service worker must be revalidated on every load, or users would keep an old version for a day.
+  app.use('/sw.js', async (c, next) => {
+    await next()
+    c.header('Cache-Control', 'no-cache')
+  })
   app.use('/assets/*', async (c, next) => {
     await next()
     if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable')

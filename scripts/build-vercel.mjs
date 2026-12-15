@@ -53,6 +53,8 @@ writeFileSync(
           headers: { 'cache-control': 'public, max-age=31536000, immutable' },
           continue: true,
         },
+        // The service worker must be revalidated on every load (see apps/web/pwa/sw.js).
+        { src: '^/sw\\.js$', headers: { 'cache-control': 'no-cache' }, continue: true },
         { src: '^/api(?:/.*)?$', dest: '/api' },
         { handle: 'filesystem' },
         { src: '^/(.*)$', dest: '/index.html' }, // SPA fallback

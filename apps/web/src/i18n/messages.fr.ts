@@ -125,6 +125,10 @@ export const fr: Messages = {
     mediaDirect: 'Directement depuis Jellyfin',
     version: 'Version',
     playground: 'Ouvrir le terrain de jeu du kit UI',
+    installTitle: 'Installer l’application',
+    installButton: 'Installer Quoi regarder',
+    installIos: 'Sur iPhone ou iPad : touchez Partager, puis « Sur l’écran d’accueil ».',
+    installHint: 'S’ouvre en plein écran depuis l’écran d’accueil, comme une vraie application.',
   },
   language: { en: 'English', fr: 'Français' },
 }

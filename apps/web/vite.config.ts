@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { serviceWorkerPlugin } from './pwa/plugin.ts'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), serviceWorkerPlugin()],
   server: {
     host: true, // reachable from a phone on the LAN during development
     // scripts/dev.mjs passes the API port, so several dev stacks can coexist.
