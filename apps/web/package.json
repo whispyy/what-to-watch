@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.108.4",
     "@wtw/core": "*",
     "@wtw/ui": "*",
     "react": "19.3.1",
