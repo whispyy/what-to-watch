@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LibraryItem, PersonRef } from '../library/types.ts'
 import { interactionFor, isCandidate } from './interactions.ts'
+import { seededRandom } from './random.ts'
 import { recommend } from './recommend.ts'
 import { buildFeatureSpace, dot, EMPTY_VECTOR, ratingBucket } from './vectors.ts'
 
@@ -214,9 +215,11 @@ describe('recommend', () => {
 
   it('explains picks with the strongest shared feature and a watched title', () => {
     const { feed } = run()
-    const dune = feed.find((r) => r.itemId === 'dune2')
-    expect(dune?.reason).toMatchObject({ kind: 'director', name: 'Denis Villeneuve' })
-    expect(['Arrival', 'Blade Runner 2049']).toContain((dune?.reason as { title: string }).title)
+    const reason = feed.find((r) => r.itemId === 'dune2')?.reason
+    expect(reason).toMatchObject({ kind: 'director', name: 'Denis Villeneuve' })
+    expect(reason?.kind === 'director' ? reason.title : null).toMatch(
+      /^(Arrival|Blade Runner 2049)$/,
+    )
   })
 
   it('builds rows: because-you-watched, director, short, recent, top rated', () => {
@@ -274,10 +277,7 @@ describe('recommend', () => {
 
 describe('performance', () => {
   it('handles a 5,000-title library well within an interactive budget', () => {
-    const random = (() => {
-      let s = 42
-      return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296
-    })()
+    const random = seededRandom(42)
     const pick = <T>(list: readonly T[], n: number) =>
       Array.from({ length: n }, () => list[Math.floor(random() * list.length)] as T)
     const genres = Array.from({ length: 25 }, (_, i) => `genre-${i}`)
