@@ -7,7 +7,8 @@ import type { MediaMode } from './config.ts'
  * - Scripts: our bundle + YouTube's IFrame API loader and widget (D39). No inline scripts.
  * - Styles: styled-components injects <style> tags, hence 'unsafe-inline' for styles only.
  * - Media: same origin in proxy mode; in direct mode (Vercel) also the Jellyfin origin, or any https origin when
- *   users type their own server.
+ *   users type their own server. hls.js fetches playlists and segments, so direct mode opens connect-src too (D53).
+ * - Workers: our service worker only. hls.js runs without its blob: worker (D53).
  */
 
 export interface CspOptions {
@@ -21,10 +22,13 @@ const YOUTUBE_FRAMES = ['https://www.youtube-nocookie.com', 'https://www.youtube
 
 export function buildContentSecurityPolicy(options: CspOptions): string {
   const mediaSources: string[] = ["'self'", 'blob:']
+  const connectSources: string[] = ["'self'"]
   if (options.mediaMode === 'direct') {
-    mediaSources.push(
-      options.jellyfinPublicUrl ? new URL(options.jellyfinPublicUrl).origin : 'https:',
-    )
+    const jellyfin = options.jellyfinPublicUrl
+      ? new URL(options.jellyfinPublicUrl).origin
+      : 'https:'
+    mediaSources.push(jellyfin)
+    connectSources.push(jellyfin)
   }
   const directives: Array<[string, string[]]> = [
     ['default-src', ["'self'"]],
@@ -33,7 +37,7 @@ export function buildContentSecurityPolicy(options: CspOptions): string {
     ['img-src', [...mediaSources, 'data:']],
     ['media-src', mediaSources],
     ['font-src', ["'self'"]],
-    ['connect-src', ["'self'"]],
+    ['connect-src', connectSources],
     ['frame-src', YOUTUBE_FRAMES],
     ['worker-src', ["'self'"]],
     ['manifest-src', ["'self'"]],

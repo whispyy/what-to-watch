@@ -475,7 +475,75 @@ export const USERS = [
   { id: idFor('user:bob'), name: 'bob', password: 'bob' },
 ] as const
 
-export function buildItems(userName: string, now = Date.now()): BaseItemDto[] {
+/** Playback state written by `/Sessions/Playing*` and `/UserPlayedItems` (the mock keeps it in memory). */
+export interface PlayState {
+  positionTicks: number
+  played: boolean
+  playCount: number
+  lastPlayed: string | null
+}
+
+export type StateLookup = (itemId: string) => PlayState | undefined
+
+const noState: StateLookup = () => undefined
+
+function episodeCount(fixture: Fixture): number {
+  return fixture.episodes ?? 10
+}
+
+function episodeSeed(fixture: Fixture, number: number): string {
+  return `episode:${fixture.title}:S01E${String(number).padStart(2, '0')}`
+}
+
+/** Season 1 episodes of a series, in order. alice's history marks the first ones played. */
+export function episodesOf(
+  fixture: Fixture,
+  userName: string,
+  now = Date.now(),
+  state: StateLookup = noState,
+): BaseItemDto[] {
+  const h = HISTORY[userName]?.[fixture.title]
+  const count = episodeCount(fixture)
+  const watched = Math.round(count * (h?.progress ?? (h?.played ? 1 : 0)))
+  const seriesId = idFor(`item:${fixture.title}`)
+  return Array.from({ length: count }, (_, i) => {
+    const number = i + 1
+    const seed = episodeSeed(fixture, number)
+    const id = idFor(seed)
+    const saved = state(id)
+    const historyPlayed = number <= watched
+    return {
+      Id: id,
+      Name: number === 1 ? 'Pilot' : `Episode ${number}`,
+      Type: 'Episode',
+      ServerId: SERVER_ID,
+      SeriesId: seriesId,
+      SeriesName: fixture.title,
+      SeriesPrimaryImageTag: idFor(`primary:${fixture.title}`).slice(0, 12),
+      ParentBackdropItemId: seriesId,
+      ParentBackdropImageTags: [idFor(`backdrop:${fixture.title}`).slice(0, 12)],
+      ParentIndexNumber: 1,
+      IndexNumber: number,
+      RunTimeTicks: fixture.minutes * TICKS,
+      UserData: {
+        Played: saved?.played ?? historyPlayed,
+        PlayCount: saved?.playCount ?? (historyPlayed ? 1 : 0),
+        PlaybackPositionTicks: saved?.positionTicks ?? 0,
+        IsFavorite: false,
+        LastPlayedDate:
+          saved?.lastPlayed ??
+          (historyPlayed && h ? new Date(now - h.daysAgo * DAY).toISOString() : null),
+      },
+      MediaSources: [mediaSourceFor(seed, fixture.minutes, false)],
+    }
+  })
+}
+
+export function buildItems(
+  userName: string,
+  now = Date.now(),
+  state: StateLookup = noState,
+): BaseItemDto[] {
   const history = HISTORY[userName] ?? {}
   return FIXTURES.map((f) => {
     const id = idFor(`item:${f.title}`)
@@ -483,25 +551,33 @@ export function buildItems(userName: string, now = Date.now()): BaseItemDto[] {
     const lastPlayed = h ? new Date(now - h.daysAgo * DAY).toISOString() : null
     let userData: UserItemDataDto
     if (f.type === 'Series') {
-      const episodes = f.episodes ?? 10
-      const watched = Math.round(episodes * (h?.progress ?? (h?.played ? 1 : 0)))
+      const episodes = episodesOf(f, userName, now, state)
+      const watched = episodes.filter((e) => e.UserData?.Played).length
+      const latest = episodes
+        .map((e) => e.UserData?.LastPlayedDate)
+        .filter((date): date is string => Boolean(date))
+        .sort()
+        .at(-1)
       userData = {
-        Played: watched >= episodes,
+        Played: watched >= episodes.length,
         PlayCount: watched > 0 ? 1 : 0,
         IsFavorite: h?.favorite ?? false,
-        UnplayedItemCount: episodes - watched,
-        PlayedPercentage: (100 * watched) / episodes,
-        LastPlayedDate: lastPlayed,
+        UnplayedItemCount: episodes.length - watched,
+        PlayedPercentage: (100 * watched) / episodes.length,
+        LastPlayedDate: latest ?? lastPlayed,
         PlaybackPositionTicks: 0,
       }
     } else {
+      const saved = state(id)
+      const positionTicks =
+        saved?.positionTicks ?? (h?.progress ? Math.round(h.progress * f.minutes * TICKS) : 0)
       userData = {
-        Played: h?.played ?? false,
-        PlayCount: h?.playCount ?? (h?.played ? 1 : 0),
+        Played: saved?.played ?? h?.played ?? false,
+        PlayCount: saved?.playCount ?? h?.playCount ?? (h?.played ? 1 : 0),
         IsFavorite: h?.favorite ?? false,
-        PlaybackPositionTicks: h?.progress ? Math.round(h.progress * f.minutes * TICKS) : 0,
-        PlayedPercentage: h?.progress ? h.progress * 100 : null,
-        LastPlayedDate: lastPlayed,
+        PlaybackPositionTicks: positionTicks,
+        PlayedPercentage: positionTicks ? (100 * positionTicks) / (f.minutes * TICKS) : null,
+        LastPlayedDate: saved?.lastPlayed ?? lastPlayed,
         Rating: h?.rating ?? null,
       }
     }
@@ -570,16 +646,43 @@ export function isRemux(fixture: Fixture): boolean {
 
 /** S01E01 of a fixture series. */
 export function firstEpisodeOf(fixture: Fixture): BaseItemDto {
-  const seed = `episode:${fixture.title}:S01E01`
+  return episodesOf(fixture, '')[0] as BaseItemDto
+}
+
+/** The series and episode number behind an episode id. */
+export function findEpisode(itemId: string): { fixture: Fixture; number: number } | undefined {
+  for (const fixture of FIXTURES) {
+    if (fixture.type !== 'Series') continue
+    for (let number = 1; number <= episodeCount(fixture); number++) {
+      if (idFor(episodeSeed(fixture, number)) === itemId) return { fixture, number }
+    }
+  }
+  return undefined
+}
+
+/** The media source behind a playable id (movie or episode), with its runtime. */
+export function playableSource(
+  itemId: string,
+): { source: MediaSourceInfo; runtimeTicks: number; remux: boolean } | undefined {
+  const movie = FIXTURES.find((f) => f.type === 'Movie' && idFor(`item:${f.title}`) === itemId)
+  if (movie) {
+    const remux = isRemux(movie)
+    return {
+      source: mediaSourceFor(`item:${movie.title}`, movie.minutes, remux),
+      runtimeTicks: movie.minutes * TICKS,
+      remux,
+    }
+  }
+  const episode = findEpisode(itemId)
+  if (!episode) return undefined
   return {
-    Id: idFor(seed),
-    Name: `${fixture.title}: Pilot`,
-    Type: 'Episode',
-    SeriesId: idFor(`item:${fixture.title}`),
-    ParentIndexNumber: 1,
-    IndexNumber: 1,
-    RunTimeTicks: fixture.minutes * TICKS,
-    MediaSources: [mediaSourceFor(seed, fixture.minutes, false)],
+    source: mediaSourceFor(
+      episodeSeed(episode.fixture, episode.number),
+      episode.fixture.minutes,
+      false,
+    ),
+    runtimeTicks: episode.fixture.minutes * TICKS,
+    remux: false,
   }
 }
 
@@ -587,13 +690,9 @@ export function findFixture(itemId: string): Fixture | undefined {
   return FIXTURES.find((f) => idFor(`item:${f.title}`) === itemId)
 }
 
-/** Any playable video id: a movie or a series' first episode. */
+/** Any playable video id: a movie or an episode. */
 export function isPlayableId(itemId: string): boolean {
-  return FIXTURES.some(
-    (f) =>
-      (f.type === 'Movie' && idFor(`item:${f.title}`) === itemId) ||
-      (f.type === 'Series' && idFor(`episode:${f.title}:S01E01`) === itemId),
-  )
+  return playableSource(itemId) !== undefined
 }
 
 export function personName(personId: string): string | undefined {

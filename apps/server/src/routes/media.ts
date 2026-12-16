@@ -1,4 +1,4 @@
-import { IMAGE_KINDS, IMAGE_WIDTHS, type ImageKind } from '@wtw/core'
+import { IMAGE_KINDS, IMAGE_WIDTHS, type ImageKind, stripPlaylistApiKeys } from '@wtw/core'
 import { Hono } from 'hono'
 import type { AppEnv, Services } from '../services.ts'
 import { randomToken } from '../session.ts'
@@ -9,6 +9,10 @@ import { randomToken } from '../session.ts'
  */
 
 const ID = /^[0-9a-fA-F-]{32,36}$/
+/** Files Jellyfin's HLS controller serves under /videos/{id}/ (playlists, fMP4/TS segments) and transcoded MP4. */
+const HLS_PATH =
+  /\/hls\/([0-9a-fA-F-]{32,36})\/((?:master|main)\.m3u8|hls1\/[\w-]{1,32}\/-?\d{1,6}\.(?:mp4|m4s|ts|aac)|stream\.mp4)$/
+const SUBTITLE_FILE = /^(\d{1,3})\.vtt$/
 const PASSTHROUGH_HEADERS = [
   'content-type',
   'content-length',
@@ -21,7 +25,7 @@ const PASSTHROUGH_HEADERS = [
 export function mediaRoutes(services: Services) {
   const routes = new Hono<AppEnv>()
 
-  for (const path of ['/img/*', '/video/*', '/clip-stream/*']) {
+  for (const path of ['/img/*', '/video/*', '/clip-stream/*', '/hls/*', '/subtitles/*']) {
     routes.use(path, async (c, next) => {
       if (services.config.target === 'vercel') return c.json({ error: 'direct_media_mode' }, 404)
       return next()
@@ -107,6 +111,57 @@ export function mediaRoutes(services: Services) {
       headers: {
         'Content-Type': upstream.headers.get('content-type') ?? 'video/mp4',
         'Cache-Control': 'private, no-store',
+      },
+    })
+  })
+
+  // In-app playback through our server (D53). The browser's URLs carry no token: we strip it from the query and from
+  // every playlist, and authenticate upstream with the session's header instead. Aborting the browser request
+  // aborts the upstream one; Jellyfin stops a transcode about a minute after the last segment request.
+  routes.get('/hls/*', async (c) => {
+    const match = HLS_PATH.exec(c.req.path)
+    if (!match) return c.json({ error: 'invalid_request' }, 400)
+    const [, id, file] = match as unknown as [string, string, string]
+    const params = new URL(c.req.url).searchParams
+    for (const key of [...params.keys()]) {
+      if (/^api_?key$/i.test(key)) params.delete(key)
+    }
+    const range = c.req.header('range')
+    const upstream = await c.get('jellyfin').stream(`/videos/${id}/${file}?${params}`, {
+      headers: range ? { Range: range } : {},
+      signal: c.req.raw.signal,
+    })
+    if (!upstream.ok || !upstream.body) return c.body(null, upstream.status === 404 ? 404 : 502)
+    if (file.endsWith('.m3u8')) {
+      return c.body(stripPlaylistApiKeys(await upstream.text()), 200, {
+        'Content-Type': 'application/vnd.apple.mpegurl',
+        'Cache-Control': 'private, no-store',
+      })
+    }
+    const headers = new Headers({ 'Cache-Control': 'private, no-store' })
+    for (const name of PASSTHROUGH_HEADERS) {
+      const value = upstream.headers.get(name)
+      if (value) headers.set(name, value)
+    }
+    return new Response(upstream.body, { status: upstream.status, headers })
+  })
+
+  routes.get('/subtitles/:id/:ms/:file', async (c) => {
+    const { id, ms, file } = c.req.param()
+    const index = SUBTITLE_FILE.exec(file)?.[1]
+    if (!ID.test(id) || !/^[\w-]{1,64}$/.test(ms) || index === undefined) {
+      return c.json({ error: 'invalid_request' }, 400)
+    }
+    const jellyfin = c.get('jellyfin')
+    const upstream = await jellyfin.stream(jellyfin.subtitlePath(id, ms, Number(index)), {
+      signal: c.req.raw.signal,
+    })
+    if (!upstream.ok || !upstream.body) return c.body(null, upstream.status === 404 ? 404 : 502)
+    return new Response(upstream.body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/vtt; charset=utf-8',
+        'Cache-Control': 'private, max-age=3600',
       },
     })
   })

@@ -33,11 +33,14 @@ describe('buildContentSecurityPolicy', () => {
     })
     expect(directive(policy, 'media-src')).toContain('https://media.example.com')
     expect(directive(policy, 'img-src')).toContain('https://media.example.com')
+    // hls.js loads playlists and segments with fetch/XHR.
+    expect(directive(policy, 'connect-src')).toEqual(["'self'", 'https://media.example.com'])
   })
 
   it('allows any https media origin in direct mode when users type their own server', () => {
     const policy = buildContentSecurityPolicy({ mediaMode: 'direct', jellyfinPublicUrl: null })
     expect(directive(policy, 'media-src')).toContain('https:')
+    expect(directive(policy, 'connect-src')).toContain('https:')
   })
 
   it('never allows inline scripts, plugins or framing by other sites', () => {

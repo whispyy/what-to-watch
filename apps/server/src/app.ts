@@ -8,6 +8,7 @@ import { COOKIE, csrfGuard, jellyfinErrorResponse } from './http.ts'
 import { authRoutes, readSession } from './routes/auth.ts'
 import { libraryRoutes } from './routes/library.ts'
 import { mediaRoutes } from './routes/media.ts'
+import { playbackRoutes } from './routes/playback.ts'
 import { type AppDeps, type AppEnv, createServices } from './services.ts'
 
 const AUTHED_PATHS = [
@@ -18,6 +19,10 @@ const AUTHED_PATHS = [
   '/img/*',
   '/video/*',
   '/clip-stream/*',
+  '/hls/*',
+  '/subtitles/*',
+  '/play/*',
+  '/playback/*',
 ] as const
 
 /**
@@ -60,6 +65,7 @@ export function createApp(config: ServerConfig, deps: AppDeps = {}) {
   for (const path of AUTHED_PATHS) api.use(path, requireSession)
   api.route('/', libraryRoutes(services))
   api.route('/', mediaRoutes(services))
+  api.route('/', playbackRoutes(services))
 
   // Must stay last. A sub-app's notFound() is ignored once mounted with route(), and this also
   // keeps unknown /api paths away from the SPA fallback in node.ts.
