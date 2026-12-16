@@ -1,6 +1,6 @@
 # what-to-watch: overview
 
-> Status: Phase 3 (in-app playback) done on 2026-12-16: films and episodes play inside the app (direct play, or Jellyfin HLS through hls.js or native HLS), with audio and subtitle choice, resume, progress and "watched" synced to Jellyfin, Up Next for series, lock-screen controls, and per-device play destination and quality settings. Next: Phase 4 (smarter recommendations). Try it without a Jellyfin server: `npm run dev:mock`. Decisions live in [`decisions.md`](decisions.md); detailed research in [`research/`](research/).
+> Status: Phase 4 (smarter recommendations) done on 2026-12-16: "fans also liked" from Trakt among titles you own (optional), mood chips, movie night for several household members, and a "titles you enjoyed" picker for new users. Earlier: in-app playback with progress sync (Phase 3). Try it without a Jellyfin server: `npm run dev:mock`. Decisions live in [`decisions.md`](decisions.md); detailed research in [`research/`](research/).
 
 ## The idea
 
@@ -93,7 +93,7 @@ what-to-watch/
 | **1. MVP** ✅ (2026-12-15) | "What should I watch?" works on a phone | Done: sign-in (password + Quick Connect) with encrypted stateless sessions, library sync (IndexedDB snapshot + refetch on focus), recommender V1 with reasons, For you vertical feed (muted autoplay, sound toggle, not interested + undo), Browse (hero + rails), title page, TrailerPlayer (local → YouTube → Ken Burns), deep link to Jellyfin web, instant search, i18n en/fr, mock Jellyfin for dev and tests. Deferred: Swiftfin deep link, WebSocket sync (see D40). |
 | **2. Polish** ✅ (2026-12-15) | Feels like a real app | Done: teaser clips from the media (no ffmpeg; direct play + seek or a short Jellyfin transcode, D43), installable PWA with an offline shell (D45, D46), Content Security Policy (D47), YouTube privacy mode (D48), on-device recommendation check (D49), desktop hover preview (D50), search (pulled into Phase 1). Media Session moves to Phase 3 with full playback. |
 | **3. In-app playback** ✅ (2026-12-16) | Watch without leaving | Done: DeviceProfile built by our server from browser capabilities + `PlaybackInfo` (D51), original file or HLS via hls.js / native (D52), token-free HLS proxy on Docker (D53), progress sync, resume, mark watched (D54), play destination and quality settings (D55), audio and subtitle tracks (D56), Up Next and Media Session (D57). Later: skip intro/credits (Jellyfin media segments), trickplay thumbnails on the seek bar, Chromecast/AirPlay polish. |
-| **4. Smarter recs**    | Better picks for sparse histories       | TMDB/Trakt "related" edges limited to owned items (check licences first), optional overview embeddings via Ollama, "mood" queries via a local LLM, a household "movie night" mode.                                                                                                                                                                  |
+| **4. Smarter recs** ✅ (2026-12-16) | Better picks for sparse histories | Done: Trakt "fans also liked" edges limited to owned titles, optional (D58); mood chips without an LLM (D59); movie night with guests joining on the host's device (D60); onboarding picks for new users (D61). Not done, by choice: TMDB edges (licence), plot embeddings and free-text moods via a local LLM. |
 
 ## Biggest risks
 

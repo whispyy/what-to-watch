@@ -2,7 +2,7 @@
 
 A self-hosted, mobile-first "what should I watch tonight?" companion for **Jellyfin**. Each household member signs in with their own Jellyfin account and gets a vertical trailer feed of the **unwatched** titles in their library, ranked by a small built-in recommender that explains its picks. Play starts the film or episode right in the app, with resume and "watched" synced back to Jellyfin (or opens Jellyfin, per device).
 
-> Status: **Phase 3**. Sign in with Jellyfin, get a personalised vertical trailer feed, browse rows, open title pages, search, and watch in the app with progress synced to Jellyfin. See [`docs/overview.md`](docs/overview.md).
+> Status: **Phase 4**. Sign in with Jellyfin, get a personalised vertical trailer feed, browse rows and moods, watch in the app with progress synced to Jellyfin, and plan a movie night with your household. See [`docs/overview.md`](docs/overview.md).
 
 ## Stack
 
@@ -25,7 +25,7 @@ Requires **Node 22.18+** (`.nvmrc`). Adding or updating dependencies needs **npm
 npm ci                # installs exactly the lockfile; install scripts are disabled (.npmrc)
 cp .env.example .env  # optional
 npm run dev           # API on :8097 + Vite on :5173 (reachable from your phone on the LAN)
-npm run dev:mock      # same, plus a fake Jellyfin on :8096 — sign in as alice/alice (history) or bob/bob (new user)
+npm run dev:mock      # same, plus a fake Jellyfin (and fake Trakt) on :8096 — alice/alice (sci-fi history), bob/bob (new user), carol/carol (comedy)
 ```
 
 With the mock, set `MOCK_VIDEO_FILE=/path/to/small-h264.mp4` to make trailers, clips and direct play really play, and `MOCK_HLS_DIR` to an ffmpeg fMP4 HLS folder (`ffmpeg -i in.mp4 -c copy -f hls -hls_playlist_type vod -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_filename 'seg%d.m4s' main.m3u8`) to make in-app transcodes play. `PORT` and `MOCK_JELLYFIN_PORT` change the ports.
@@ -63,7 +63,7 @@ Import the repository in Vercel. `vercel.json` is already set up: `npm run build
 | `PORT` | `8097` | Node server port |
 | `SESSION_SECRET` | random per start (Docker), **required on Vercel** | Session cookie encryption key, 32+ chars (`openssl rand -hex 32`). Set it on Docker too, or users are signed out on every restart. |
 | `JELLYFIN_PUBLIC_URL` | `JELLYFIN_URL` | Jellyfin address as phones see it (deep links, direct media), when the app reaches Jellyfin by a LAN address |
-| `TMDB_API_KEY` | *(optional)* | Better trailers and recommendations |
+| `TRAKT_CLIENT_ID` | *(off)* | "Fans also liked" picks among titles you own (D58). Register a free app at trakt.tv (verified GitHub account; unused apps are deleted after 30 days). The server sends Trakt the ids of up to 12 titles each user recently watched or liked, nothing else. |
 
 ## Licence
 
