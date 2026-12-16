@@ -1,4 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
+import type { ExternalKind } from '@wtw/core'
 import { Api } from './endpoints.ts'
 
 /** Query registry (Queries layer): keys and fetchers in one place, consumed by hooks. */
@@ -13,6 +14,10 @@ export const queryKeys = {
   prefs: (userId: string) => ['prefs', userId] as const,
   playTarget: (id: string) => ['play-target', id] as const,
   nextTarget: (id: string) => ['next-target', id] as const,
+  related: (kind: string, key: string) => ['related', kind, key] as const,
+  night: ['night'] as const,
+  nightUsers: ['night', 'users'] as const,
+  nightMembers: ['night', 'members'] as const,
 }
 
 export const Queries = {
@@ -61,6 +66,30 @@ export const Queries = {
       staleTime: 60_000,
       retry: false,
     }),
+  /** Trakt lists barely change: a week, like the server-side cache (D58). */
+  related: (kind: ExternalKind, key: string) =>
+    queryOptions({
+      queryKey: queryKeys.related(kind, key),
+      queryFn: ({ signal }) => Api.related(kind, key, signal),
+      staleTime: 7 * 24 * 3600_000,
+      gcTime: 24 * 3600_000,
+      retry: false,
+    }),
+  night: queryOptions({
+    queryKey: queryKeys.night,
+    queryFn: ({ signal }) => Api.night(signal),
+    staleTime: 0,
+  }),
+  nightUsers: queryOptions({
+    queryKey: queryKeys.nightUsers,
+    queryFn: ({ signal }) => Api.nightUsers(signal),
+    staleTime: 0,
+  }),
+  nightMembers: queryOptions({
+    queryKey: queryKeys.nightMembers,
+    queryFn: ({ signal }) => Api.nightMembers(signal),
+    staleTime: 60_000,
+  }),
   prefs: (userId: string) =>
     queryOptions({
       queryKey: queryKeys.prefs(userId),

@@ -1,11 +1,25 @@
 import type { LibraryItem, Recommendation } from '@wtw/core'
-import { Button, EmptyState, Media, Metrics, Snackbar, Spinner } from '@wtw/ui'
+import {
+  Button,
+  EmptyState,
+  Layers,
+  Media,
+  Metrics,
+  OptionList,
+  Sheet,
+  Snackbar,
+  Spinner,
+} from '@wtw/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import styled from 'styled-components'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
-import { useNotInterested } from '../prefs/usePrefs.ts'
+import { readJson, writeJson } from '../../lib/storage.ts'
+import { setMood, useMoodPicks } from '../moods/useMoods.ts'
+import { useNotInterested, useSetLiked } from '../prefs/usePrefs.ts'
 import { errorText } from '../recommendations/format.ts'
 import { useRecommendations } from '../recommendations/useRecommendations.ts'
+import { useSession } from '../session/SessionContext.tsx'
+import { TastePicker } from '../taste/TastePicker.tsx'
 import { FeedItem } from './FeedItem.tsx'
 
 /**
@@ -18,9 +32,15 @@ let lastPosition: { itemId: string; index: number } | null = null
 
 export function ForYouScreen() {
   const { t } = useI18n()
-  const { output, itemsById, isLoading, error, refetch } = useRecommendations()
+  const { session } = useSession()
+  const { output, itemsById, isLoading, error, refetch, liked } = useRecommendations()
   const notInterested = useNotInterested()
-  const feed = useStableFeed(output?.feed)
+  const setLiked = useSetLiked()
+  const { moods, mood, picks } = useMoodPicks()
+  const [moodSheet, setMoodSheet] = useState(false)
+  const tasteKey = `wtw.tasteSkipped.${session.user.id}`
+  const [tasteSkipped, setTasteSkipped] = useState(() => readJson<boolean>(tasteKey) === true)
+  const feed = useStableFeed(mood && picks ? picks : output?.feed, mood ?? 'all')
   const [activeIndex, setActiveIndex] = useState(0)
   const [hidden, setHidden] = useState<LibraryItem | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -88,18 +108,91 @@ export function ForYouScreen() {
       />
     )
   }
+  // Brand-new user: a few "titles I enjoyed" make the feed personal right away (D61).
+  if (
+    output &&
+    output.positiveCount === 0 &&
+    liked.length === 0 &&
+    !tasteSkipped &&
+    itemsById.size >= 8
+  ) {
+    return (
+      <TastePage>
+        <TastePicker
+          items={[...itemsById.values()]}
+          initial={[]}
+          busy={setLiked.isPending}
+          aboveTabBar
+          onDone={(ids) => setLiked.mutate(ids)}
+          onSkip={() => {
+            writeJson(tasteKey, true)
+            setTasteSkipped(true)
+          }}
+        />
+      </TastePage>
+    )
+  }
+
+  const moodControl = moods.length > 0 && (
+    <MoodSlot>
+      {mood ? (
+        <Button
+          variant="glass"
+          size="sm"
+          icon="close"
+          aria-label={t('moods.clear', { mood: t(`moods.${mood}`) })}
+          onClick={() => setMood(null)}
+        >
+          {t(`moods.${mood}`)}
+        </Button>
+      ) : (
+        <Button variant="glass" size="sm" icon="sparkles" onClick={() => setMoodSheet(true)}>
+          {t('moods.label')}
+        </Button>
+      )}
+    </MoodSlot>
+  )
+  const moodSheetView = (
+    <Sheet
+      open={moodSheet}
+      onClose={() => setMoodSheet(false)}
+      title={t('moods.pick')}
+      closeLabel={t('common.close')}
+    >
+      <OptionList
+        label={t('moods.pick')}
+        value={mood ?? 'all'}
+        onChange={(value) => {
+          setMood(value === 'all' ? null : (value as typeof mood))
+          setMoodSheet(false)
+          listRef.current?.scrollTo?.({ top: 0 })
+        }}
+        options={[
+          { value: 'all', label: t('moods.all') },
+          ...moods.map((value) => ({ value, label: t(`moods.${value}`) })),
+        ]}
+      />
+    </Sheet>
+  )
+
   if (feed.length === 0) {
     return (
-      <EmptyState
-        icon="sparkles"
-        title={t('feed.emptyTitle')}
-        description={t('feed.emptyDescription')}
-      />
+      <Stage>
+        <EmptyState
+          icon="sparkles"
+          title={mood ? t('moods.empty') : t('feed.emptyTitle')}
+          description={mood ? undefined : t('feed.emptyDescription')}
+        />
+        {moodControl}
+        {moodSheetView}
+      </Stage>
     )
   }
 
   return (
-    <>
+    <Stage>
+      {moodControl}
+      {moodSheetView}
       <List ref={listRef} aria-label={t('feed.label')}>
         {feed.map((recommendation, index) => {
           const item = itemsById.get(recommendation.itemId)
@@ -123,7 +216,7 @@ export function ForYouScreen() {
         onAction={() => hidden && notInterested.mutate({ id: hidden.id, value: false })}
         onDismiss={() => setHidden(null)}
       />
-    </>
+    </Stage>
   )
 }
 
@@ -131,8 +224,14 @@ export function ForYouScreen() {
  * Keeps the first computed order. New titles are appended; titles that drop out (watched, hidden) are skipped but
  * remembered, so "Undo" puts a hidden title back exactly where it was. Idempotent, so safe under StrictMode.
  */
-function useStableFeed(next: Recommendation[] | undefined): Recommendation[] {
+function useStableFeed(next: Recommendation[] | undefined, resetKey: string): Recommendation[] {
   const orderRef = useRef<string[]>([])
+  const keyRef = useRef(resetKey)
+  if (keyRef.current !== resetKey) {
+    // A new mood is a new list, in its own order.
+    keyRef.current = resetKey
+    orderRef.current = []
+  }
   if (!next) return []
   const byId = new Map(next.map((rec) => [rec.itemId, rec]))
   const known = new Set(orderRef.current)
@@ -143,6 +242,24 @@ function useStableFeed(next: Recommendation[] | undefined): Recommendation[] {
   orderRef.current = order
   return order.filter((id) => byId.has(id)).map((id) => byId.get(id) as Recommendation)
 }
+
+const Stage = styled.div`
+  position: relative;
+`
+
+const MoodSlot = styled.div`
+  position: absolute;
+  top: calc(${Metrics.space.md} + env(safe-area-inset-top));
+  left: 50%;
+  z-index: ${Layers.raised};
+  transform: translateX(-50%);
+`
+
+const TastePage = styled.div`
+  max-width: 960px;
+  margin: 0 auto;
+  padding: calc(${Metrics.space.xl} + env(safe-area-inset-top)) ${Metrics.layout.gutter} 0;
+`
 
 const List = styled.div`
   height: calc(100dvh - ${Metrics.layout.tabBarHeight} - env(safe-area-inset-bottom));

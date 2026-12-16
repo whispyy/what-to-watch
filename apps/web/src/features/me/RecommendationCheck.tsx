@@ -4,6 +4,7 @@ import { useState } from 'react'
 import styled from 'styled-components'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { useLibrary } from '../library/useLibrary.ts'
+import { useRecommendations } from '../recommendations/useRecommendations.ts'
 import { useSession } from '../session/SessionContext.tsx'
 
 type CheckState =
@@ -16,6 +17,8 @@ export function RecommendationCheck() {
   const { t } = useI18n()
   const { session } = useSession()
   const library = useLibrary()
+  // Same inputs as the live ranking: onboarding picks and "fans also liked" edges.
+  const { liked, related } = useRecommendations()
   const [state, setState] = useState<CheckState>({ status: 'idle' })
 
   function run() {
@@ -24,7 +27,10 @@ export function RecommendationCheck() {
     setState({ status: 'running' })
     // Let the button repaint before the (up to a second or so) computation.
     window.setTimeout(() => {
-      setState({ status: 'done', result: evaluateRecommender(items, session.user.id) })
+      setState({
+        status: 'done',
+        result: evaluateRecommender(items, session.user.id, { liked, related }),
+      })
     }, 50)
   }
 

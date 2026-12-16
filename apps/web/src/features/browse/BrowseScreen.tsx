@@ -1,4 +1,4 @@
-import type { LibraryItem, Recommendation } from '@wtw/core'
+import type { LibraryItem, MoodId, Recommendation } from '@wtw/core'
 import {
   Button,
   Colors,
@@ -18,6 +18,8 @@ import styled from 'styled-components'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { navigate } from '../../router/router.tsx'
 import { useArtwork } from '../library/artwork.ts'
+import { MoodChips } from '../moods/MoodChips.tsx'
+import { setMood, useMoodPicks } from '../moods/useMoods.ts'
 import {
   errorText,
   metaParts,
@@ -26,6 +28,7 @@ import {
   rowTitle,
 } from '../recommendations/format.ts'
 import { useRecommendations } from '../recommendations/useRecommendations.ts'
+import { useSession } from '../session/SessionContext.tsx'
 import { PlayButton } from '../watch/PlayButton.tsx'
 import { HoverPreviewProvider, useHoverPreview } from './HoverPreview.tsx'
 
@@ -34,6 +37,8 @@ export function BrowseScreen() {
   const { t } = useI18n()
   const artwork = useArtwork()
   const { output, itemsById, isLoading, error, refetch } = useRecommendations()
+  const { moods, mood, picks } = useMoodPicks()
+  const { config } = useSession()
 
   if (isLoading) return <BrowseSkeleton />
   if (error && !output) {
@@ -56,35 +61,80 @@ export function BrowseScreen() {
   return (
     <HoverPreviewProvider>
       <Page>
-        {hero && heroRec && <Hero item={hero} recommendation={heroRec} />}
-        {output?.rows.map((row) => (
-          <Rail
-            key={row.id}
-            title={rowTitle(t, row)}
-            variant={row.kind === 'continue' ? 'wide' : 'poster'}
-          >
-            {row.items.map((rec) => {
-              const item = itemsById.get(rec.itemId)
-              if (!item) return null
-              const wide = row.kind === 'continue'
-              return (
-                <HoverTarget key={rec.itemId} item={item} recommendation={rec}>
-                  <PosterCard
-                    title={item.title}
-                    subtitle={wide ? undefined : item.year ? String(item.year) : undefined}
-                    imageUrl={wide ? artwork.backdrop(item, 320) : artwork.poster(item, 180)}
-                    aspect={wide ? 'wide' : 'poster'}
-                    progress={wide ? progressOf(item) : undefined}
-                    progressLabel={t('title.progress')}
-                    onSelect={() => navigate(`/title/${item.id}`)}
-                  />
-                </HoverTarget>
-              )
-            })}
-          </Rail>
-        ))}
+        <Toolbar>
+          <MoodChips moods={moods} value={mood} onChange={setMood} />
+          {config.features.movieNight && (
+            <ToolbarAction>
+              <Button variant="secondary" size="sm" icon="users" onClick={() => navigate('/night')}>
+                {t('night.title')}
+              </Button>
+            </ToolbarAction>
+          )}
+        </Toolbar>
+        {mood && picks ? (
+          <MoodGrid mood={mood} picks={picks} />
+        ) : (
+          <>
+            {hero && heroRec && <Hero item={hero} recommendation={heroRec} />}
+            {output?.rows.map((row) => (
+              <Rail
+                key={row.id}
+                title={rowTitle(t, row)}
+                variant={row.kind === 'continue' ? 'wide' : 'poster'}
+              >
+                {row.items.map((rec) => {
+                  const item = itemsById.get(rec.itemId)
+                  if (!item) return null
+                  const wide = row.kind === 'continue'
+                  return (
+                    <HoverTarget key={rec.itemId} item={item} recommendation={rec}>
+                      <PosterCard
+                        title={item.title}
+                        subtitle={wide ? undefined : item.year ? String(item.year) : undefined}
+                        imageUrl={wide ? artwork.backdrop(item, 320) : artwork.poster(item, 180)}
+                        aspect={wide ? 'wide' : 'poster'}
+                        progress={wide ? progressOf(item) : undefined}
+                        progressLabel={t('title.progress')}
+                        onSelect={() => navigate(`/title/${item.id}`)}
+                      />
+                    </HoverTarget>
+                  )
+                })}
+              </Rail>
+            ))}
+          </>
+        )}
       </Page>
     </HoverPreviewProvider>
+  )
+}
+
+/** One mood: a grid of matching unwatched titles, best fit and personal rank first. */
+function MoodGrid(props: { mood: MoodId; picks: Recommendation[] }) {
+  const { mood, picks } = props
+  const { t } = useI18n()
+  const artwork = useArtwork()
+  const { itemsById } = useRecommendations()
+  if (picks.length === 0) return <EmptyState icon="sparkles" title={t('moods.empty')} />
+  return (
+    <section aria-label={t(`moods.${mood}`)}>
+      <Grid>
+        {picks.map((rec) => {
+          const item = itemsById.get(rec.itemId)
+          if (!item) return null
+          return (
+            <HoverTarget key={rec.itemId} item={item} recommendation={rec}>
+              <PosterCard
+                title={item.title}
+                subtitle={reasonText(t, rec.reason)}
+                imageUrl={artwork.poster(item, 180)}
+                onSelect={() => navigate(`/title/${item.id}`)}
+              />
+            </HoverTarget>
+          )
+        })}
+      </Grid>
+    </section>
   )
 }
 
@@ -146,6 +196,37 @@ const Page = styled.div`
   flex-direction: column;
   gap: ${Metrics.space.xl};
   padding: calc(${Metrics.space.lg} + env(safe-area-inset-top)) 0 ${Metrics.space.xxl};
+`
+
+const Toolbar = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${Metrics.space.md};
+
+  ${Media.md} {
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+  }
+`
+
+const ToolbarAction = styled.div`
+  padding: 0 ${Metrics.layout.gutter};
+`
+
+const Grid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: ${Metrics.space.lg} ${Metrics.space.md};
+  padding: 0 ${Metrics.layout.gutter};
+
+  ${Media.md} {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  ${Media.lg} {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
 `
 
 const HeroCard = styled.section`

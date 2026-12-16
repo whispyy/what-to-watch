@@ -118,13 +118,24 @@ const PLAYBACK_SESSION: PlaybackSession = {
 
 let state: {
   session: SessionView | null
+  items: LibraryItem[]
+  liked: string[]
+  guests: Array<{ id: string; name: string }>
   notInterested: string[]
   sessionRequests: unknown[]
   reports: Array<{ event: string; body: Record<string, unknown>; keepalive?: boolean }>
 }
 
 beforeEach(() => {
-  state = { session: null, notInterested: [], sessionRequests: [], reports: [] }
+  state = {
+    session: null,
+    items: ITEMS,
+    liked: [],
+    guests: [],
+    notInterested: [],
+    sessionRequests: [],
+    reports: [],
+  }
   localStorage.setItem('wtw.locale', 'en')
   vi.stubGlobal(
     'IntersectionObserver',
@@ -143,7 +154,7 @@ beforeEach(() => {
           target: 'docker',
           version: '0.1.0',
           mediaMode: 'proxy',
-          features: { clips: false, backgroundSync: false },
+          features: { clips: false, backgroundSync: false, related: false, movieNight: true },
           lockedServer: { url: 'https://jellyfin.example.com' },
         })
       }
@@ -170,8 +181,48 @@ beforeEach(() => {
       }
       if (!state.session) return json({ error: 'unauthenticated' }, 401)
       if (url.pathname === '/api/library')
-        return json({ items: ITEMS, total: ITEMS.length, startIndex: 0 })
-      if (url.pathname === '/api/prefs') return json({ notInterested: state.notInterested })
+        return json({ items: state.items, total: state.items.length, startIndex: 0 })
+      if (url.pathname === '/api/prefs')
+        return json({ notInterested: state.notInterested, liked: state.liked })
+      if (url.pathname === '/api/prefs/liked' && method === 'PUT') {
+        state.liked = (JSON.parse(String(init.body)) as { ids: string[] }).ids
+        return json({ notInterested: state.notInterested, liked: state.liked })
+      }
+      if (url.pathname === '/api/night' && method === 'GET')
+        return json({ guests: state.guests, quickConnect: false })
+      if (url.pathname === '/api/night' && method === 'DELETE') {
+        state.guests = []
+        return new Response(null, { status: 204 })
+      }
+      if (url.pathname === '/api/night/users')
+        return json({ users: [{ id: 'u2', name: 'carol', hasPassword: true }] })
+      if (url.pathname === '/api/night/guests/login' && method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { username: string; password: string }
+        if (body.username !== 'carol' || body.password !== 'carol')
+          return json({ error: 'invalid_credentials' }, 401)
+        state.guests = [{ id: 'u2', name: 'carol' }]
+        return json({ guests: state.guests })
+      }
+      if (url.pathname === '/api/night/members') {
+        // carol has seen the comedy, nothing else.
+        return json({
+          members: state.guests.map((guest) => ({
+            userId: guest.id,
+            name: guest.name,
+            items: state.items.map((item) => ({
+              id: item.id,
+              userData: {
+                played: item.id === 'c1',
+                playCount: item.id === 'c1' ? 1 : 0,
+                favorite: false,
+              },
+            })),
+            dismissed: [],
+            liked: [],
+          })),
+          dropped: [],
+        })
+      }
       const notInterested = /^\/api\/prefs\/not-interested\/(\w+)$/.exec(url.pathname)
       if (notInterested && method === 'PUT') {
         const { value } = JSON.parse(String(init.body)) as { value: boolean }
@@ -433,5 +484,88 @@ describe('App', () => {
     await waitFor(() => expect(state.reports.at(-1)?.event).toBe('stopped'))
     expect(state.reports.at(-1)).toMatchObject({ keepalive: true, body: { positionSeconds: 1200 } })
     expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeTruthy()
+  })
+  it('asks a brand-new user for a few titles they enjoyed, then personalises the feed', async () => {
+    state.session = SESSION
+    const unplayed = { played: false, playCount: 0, favorite: false }
+    state.items = ITEMS.map((item) => ({ ...item, images: { primary: 'p' }, userData: unplayed }))
+    renderApp()
+    expect(await screen.findByRole('heading', { name: 'What have you enjoyed?' })).toBeTruthy()
+    const pick = screen.getByRole('button', { name: 'Orbital Drift' })
+    fireEvent.click(pick)
+    expect(pick.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Done (1)' }))
+    await waitFor(() => expect(state.liked).toEqual(['a1']))
+    // A picked title is a taste signal, never a suggestion: same director first, the pick itself gone.
+    const first = await screen.findByRole('article', { name: 'The Quiet Signal' })
+    expect(first).toBeTruthy()
+    expect(screen.queryByRole('article', { name: 'Orbital Drift' })).toBeNull()
+  })
+
+  it('lets a new user skip the picker', async () => {
+    state.session = SESSION
+    const unplayed = { played: false, playCount: 0, favorite: false }
+    state.items = ITEMS.map((item) => ({ ...item, images: { primary: 'p' }, userData: unplayed }))
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }))
+    expect(await screen.findAllByRole('article')).not.toHaveLength(0)
+    expect(state.liked).toEqual([])
+  })
+
+  it('filters Browse by mood', async () => {
+    state.session = SESSION
+    // Make the four fillers comedies: "Funny" then has enough unwatched titles to be offered.
+    state.items = ITEMS.map((item) =>
+      item.id.startsWith('f') ? { ...item, genres: ['Comedy'] } : item,
+    )
+    renderApp()
+    await screen.findByRole('article', { name: 'Glass Horizon' })
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }))
+    const moods = await screen.findByRole('group', { name: 'Mood' })
+    fireEvent.click(within(moods).getByRole('button', { name: 'Funny' }))
+    const grid = await screen.findByRole('region', { name: 'Funny' })
+    const titles = within(grid)
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label')?.split(',')[0])
+    expect(titles.sort()).toEqual([
+      'Best Man Down',
+      'East Garden',
+      'North Garden',
+      'South Garden',
+      'West Garden',
+    ])
+    fireEvent.click(within(moods).getByRole('button', { name: 'Everything' }))
+    expect(await screen.findByRole('heading', { name: 'Glass Horizon' })).toBeTruthy()
+  })
+
+  it('runs a movie night: add a member with their password, get picks for both, end it', async () => {
+    state.session = SESSION
+    renderApp()
+    await screen.findByRole('article', { name: 'Glass Horizon' })
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Movie night' }))
+    expect(await screen.findByRole('heading', { name: 'Movie night' })).toBeTruthy()
+    expect(screen.getByText(/Add who’s watching with you/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add someone' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add someone' })
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'carol' }))
+    expect((within(sheet).getByLabelText('Username') as HTMLInputElement).value).toBe('carol')
+    fireEvent.change(within(sheet).getByLabelText('Password', { selector: 'input' }), {
+      target: { value: 'carol' },
+    })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Join' }))
+    await waitFor(() => expect(state.guests).toHaveLength(1))
+
+    const pick = await screen.findByRole('article', { name: 'Glass Horizon' })
+    expect(within(pick).getByText(/^You: \d+%$/)).toBeTruthy()
+    expect(within(pick).getByText(/^carol: \d+%$/)).toBeTruthy()
+    // carol already saw the comedy: if it shows at all, it says so.
+    const comedy = screen.queryByRole('article', { name: 'Best Man Down' })
+    if (comedy) expect(within(comedy).getByText('carol has seen it')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'End movie night' }))
+    await waitFor(() => expect(state.guests).toEqual([]))
+    expect(await screen.findByText(/Add who’s watching with you/)).toBeTruthy()
   })
 })

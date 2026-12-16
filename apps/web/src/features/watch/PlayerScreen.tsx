@@ -46,10 +46,10 @@ export function PlayerScreen(props: { id: string }) {
   const { id } = props
   const { t } = useI18n()
   const queryClient = useQueryClient()
-  const fromStart = useMemo(
-    () => new URLSearchParams(window.location.search).get('from') === 'start',
-    [],
-  )
+  const { fromStart, night } = useMemo(() => {
+    const params = new URLSearchParams(window.location.search)
+    return { fromStart: params.get('from') === 'start', night: params.get('night') === '1' }
+  }, [])
   const target = useQuery(Queries.playTarget(id))
 
   // Leaving the player: resume points, "watched" marks and the recommendations changed.
@@ -87,6 +87,7 @@ export function PlayerScreen(props: { id: string }) {
       key={target.data.id}
       target={target.data}
       startAt={fromStart ? 0 : target.data.resumeSeconds}
+      night={night}
     />
   )
 }
@@ -133,8 +134,8 @@ function bufferedAhead(video: HTMLVideoElement): number {
   return video.currentTime
 }
 
-function Player(props: { target: PlayTarget; startAt: number }) {
-  const { target, startAt } = props
+function Player(props: { target: PlayTarget; startAt: number; night?: boolean }) {
+  const { target, startAt, night } = props
   const { t } = useI18n()
   const { media, session: signedIn } = useSession()
   const queryClient = useQueryClient()
@@ -208,8 +209,10 @@ function Player(props: { target: PlayTarget; startAt: number }) {
 
   const patchLibrary = useCallback(
     (positionSeconds: number) => {
-      if (target.kind !== 'movie') return // series progress comes back with the refetch on close
       const result = applyPlayState(positionSeconds, target.runtimeSeconds)
+      // Watched together: it counts for every guest of the movie night too (D60).
+      if (night && result.played) void Api.nightPlayed(target.id).catch(() => {})
+      if (target.kind !== 'movie') return // series progress comes back with the refetch on close
       queryClient.setQueryData<LibraryItem[]>(queryKeys.library(signedIn.user.id), (items) =>
         items?.map((item) =>
           item.id !== target.id
@@ -233,7 +236,7 @@ function Player(props: { target: PlayTarget; startAt: number }) {
         ),
       )
     },
-    [queryClient, signedIn.user.id, target],
+    [queryClient, signedIn.user.id, target, night],
   )
 
   // Reporting first, so on cleanup it reads the position before the stream is detached (effects clean up in order).
