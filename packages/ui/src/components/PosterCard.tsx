@@ -1,6 +1,7 @@
 import styled from 'styled-components'
 import { focusRing, pressable } from '../styles.ts'
 import { Colors, Media, Metrics, Motion, Radii, Shadows, Typography } from '../tokens.ts'
+import { Icon } from './Icon.tsx'
 import { ProgressBar } from './ProgressBar.tsx'
 
 interface PosterCardProps {
@@ -12,6 +13,8 @@ interface PosterCardProps {
   /** 0-1 watch progress (Continue watching). */
   progress?: number
   progressLabel?: string
+  /** When set, the card is a toggle (multi-select pickers): `aria-pressed` and a check badge. */
+  selected?: boolean
   onSelect: () => void
 }
 
@@ -24,15 +27,26 @@ export function PosterCard(props: PosterCardProps) {
     aspect = 'poster',
     progress,
     progressLabel = '',
+    selected,
     onSelect,
   } = props
   return (
-    <Card type="button" onClick={onSelect} aria-label={subtitle ? `${title}, ${subtitle}` : title}>
-      <Art $aspect={aspect}>
+    <Card
+      type="button"
+      onClick={onSelect}
+      aria-label={subtitle ? `${title}, ${subtitle}` : title}
+      aria-pressed={selected}
+    >
+      <Art $aspect={aspect} $selected={selected === true}>
         {imageUrl ? (
           <img src={imageUrl} alt="" loading="lazy" decoding="async" />
         ) : (
           <Placeholder aria-hidden>{title}</Placeholder>
+        )}
+        {selected && (
+          <Check aria-hidden>
+            <Icon name="check" size={18} />
+          </Check>
         )}
         {progress !== undefined && (
           <ProgressSlot>
@@ -65,13 +79,15 @@ const Card = styled.button`
   }
 `
 
-const Art = styled.div<{ $aspect: 'poster' | 'wide' }>`
+const Art = styled.div<{ $aspect: 'poster' | 'wide'; $selected: boolean }>`
   position: relative;
   overflow: hidden;
   aspect-ratio: ${(p) => (p.$aspect === 'poster' ? '2 / 3' : '16 / 9')};
   border-radius: ${Radii.lg};
   background: ${Colors.surface.mid};
   box-shadow: ${Shadows.sm};
+  outline: ${(p) => (p.$selected ? `3px solid ${Colors.accent.base}` : 'none')};
+  outline-offset: -3px;
 
   img {
     width: 100%;
@@ -97,6 +113,20 @@ const Placeholder = styled.span`
   font-size: ${Typography.size.footnote};
   font-weight: ${Typography.weight.semibold};
   line-height: ${Typography.lineHeight.snug};
+`
+
+const Check = styled.span`
+  position: absolute;
+  top: ${Metrics.space.sm};
+  right: ${Metrics.space.sm};
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: ${Radii.pill};
+  background: ${Colors.accent.fill};
+  color: ${Colors.text.onAccent};
+  box-shadow: ${Shadows.sm};
 `
 
 const ProgressSlot = styled.div`

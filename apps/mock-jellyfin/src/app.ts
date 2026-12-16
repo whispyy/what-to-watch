@@ -217,6 +217,11 @@ export function createMockJellyfin(options: MockJellyfinOptions = {}) {
     return c.body(null, 204)
   })
 
+  // Users listed on the sign-in screen (anonymous in Jellyfin).
+  app.get('/Users/Public', (c) =>
+    c.json(USERS.map((u) => ({ Id: u.id, Name: u.name, HasPassword: true, ServerId: SERVER_ID }))),
+  )
+
   app.get('/Users/Me', (c) => {
     const user = requireUser(c)
     if (user instanceof Response) return user
@@ -703,5 +708,6 @@ function vttTime(seconds: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.000`
 }
 
-export { FIXTURES, firstEpisodeOf, idFor, SERVER_ID, USERS } from './fixtures.ts'
+export { FIXTURES, firstEpisodeOf, idFor, imdbFor, SERVER_ID, USERS } from './fixtures.ts'
+export { createMockTrakt } from './trakt.ts'
 export const MOCK_LOCAL_TRAILER_ID = LOCAL_TRAILER_ID

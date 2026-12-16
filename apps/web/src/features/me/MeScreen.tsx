@@ -1,11 +1,23 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Button, Chip, Colors, Metrics, Radii, SegmentedControl, Switch, Typography } from '@wtw/ui'
+import {
+  Button,
+  Chip,
+  Colors,
+  Metrics,
+  Radii,
+  SegmentedControl,
+  Sheet,
+  Switch,
+  Typography,
+} from '@wtw/ui'
+import { useState } from 'react'
 import styled from 'styled-components'
 import { Api } from '../../api/endpoints.ts'
 import { queryKeys } from '../../api/queries.ts'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { LOCALES } from '../../i18n/types.ts'
 import { idbDelete } from '../../lib/idb.ts'
+import { useLibrary } from '../library/useLibrary.ts'
 import {
   type PlayDestination,
   QUALITY_OPTIONS,
@@ -17,8 +29,10 @@ import {
   useQualityCap,
   useYoutubeAuto,
 } from '../player/playbackPrefs.ts'
+import { usePrefs, useSetLiked } from '../prefs/usePrefs.ts'
 import { useInstallOption } from '../pwa/install.ts'
 import { useSession } from '../session/SessionContext.tsx'
+import { TastePicker } from '../taste/TastePicker.tsx'
 import { RecommendationCheck } from './RecommendationCheck.tsx'
 
 export function MeScreen() {
@@ -28,6 +42,10 @@ export function MeScreen() {
   const install = useInstallOption()
   const youtubeAuto = useYoutubeAuto()
   const playIn = usePlayIn()
+  const library = useLibrary()
+  const liked = usePrefs().data?.liked ?? []
+  const setLiked = useSetLiked()
+  const [tasteOpen, setTasteOpen] = useState(false)
   const quality = useQualityCap()
 
   const signOut = useMutation({
@@ -92,6 +110,37 @@ export function MeScreen() {
             </Chip>
           ))}
         </Row>
+      </Section>
+
+      <Section aria-labelledby="me-taste">
+        <SectionTitle id="me-taste">{t('me.taste')}</SectionTitle>
+        <Card>
+          <Muted>
+            {liked.length > 0 ? t('me.tasteHint', { count: liked.length }) : t('me.tasteNone')}
+          </Muted>
+          <Button variant="secondary" icon="heart" onClick={() => setTasteOpen(true)}>
+            {t('me.tasteButton')}
+          </Button>
+          {config.features.related && <Muted>{t('me.trakt')}</Muted>}
+        </Card>
+        <Sheet
+          open={tasteOpen}
+          onClose={() => setTasteOpen(false)}
+          title={t('me.tasteButton')}
+          closeLabel={t('common.close')}
+        >
+          {library.data && (
+            <TastePicker
+              items={library.data}
+              initial={liked}
+              busy={setLiked.isPending}
+              onDone={(ids) => {
+                setLiked.mutate(ids)
+                setTasteOpen(false)
+              }}
+            />
+          )}
+        </Sheet>
       </Section>
 
       <Section aria-labelledby="me-check">

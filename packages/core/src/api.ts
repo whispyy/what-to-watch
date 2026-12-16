@@ -47,6 +47,10 @@ export type ApiErrorCode =
   | 'invalid_request'
   | 'no_compatible_stream'
   | 'playback_not_allowed'
+  | 'already_host'
+  | 'too_many_guests'
+  | 'related_disabled'
+  | 'related_unavailable'
   | 'csrf'
   | 'internal'
 

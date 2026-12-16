@@ -22,6 +22,8 @@ export function reasonText(t: Translate, reason: Reason): string {
       return t('reason.quality')
     case 'continue':
       return t('reason.continue')
+    case 'fans':
+      return t('reason.fans', { title: reason.title })
   }
 }
 
@@ -93,6 +95,8 @@ const ERROR_KEYS: Partial<Record<ApiErrorCode | 'network', MessageKey>> = {
   network: 'errors.network',
   no_compatible_stream: 'errors.no_compatible_stream',
   playback_not_allowed: 'errors.playback_not_allowed',
+  already_host: 'errors.already_host',
+  too_many_guests: 'errors.too_many_guests',
 }
 
 export function errorText(t: Translate, error: unknown): string {

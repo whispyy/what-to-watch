@@ -1,5 +1,5 @@
 import type { DeploymentTarget, LibraryItem } from '@wtw/core'
-import { createMockJellyfin, type MockJellyfinOptions } from '@wtw/mock-jellyfin'
+import { createMockJellyfin, createMockTrakt, type MockJellyfinOptions } from '@wtw/mock-jellyfin'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 
@@ -15,6 +15,7 @@ export function setup(
   } = {},
 ) {
   const mock = createMockJellyfin({ quickConnectApproveAfter: 1, ...options.mock })
+  const trakt = createMockTrakt({ clientId: 'test-client' })
   const target = options.target ?? 'docker'
   const env = {
     SESSION_SECRET: SECRET,
@@ -22,8 +23,14 @@ export function setup(
     ...options.env,
   }
   const app = createApp(readConfig(env, target), {
-    fetch: async (input, init) =>
-      mock.request(input instanceof Request ? input : String(input), init),
+    fetch: async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input)
+      // Calls to Trakt go to the fake Trakt when a test sets TRAKT_API_URL=http://trakt.test.
+      if (url.startsWith('http://trakt.test/')) {
+        return trakt.request(url.slice('http://trakt.test'.length), init)
+      }
+      return mock.request(input instanceof Request ? input : url, init)
+    },
   })
   const jar = new Map<string, string>()
 
@@ -64,5 +71,5 @@ export function setup(
     return ((await res.json()) as { items: LibraryItem[] }).items
   }
 
-  return { mock, call, jar, login, library }
+  return { mock, trakt, call, jar, login, library }
 }

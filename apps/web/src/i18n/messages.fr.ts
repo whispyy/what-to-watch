@@ -57,6 +57,8 @@ export const fr: Messages = {
     network: 'Vous semblez hors ligne.',
     no_compatible_stream: 'Jellyfin n’a trouvé aucun moyen de lire ce fichier sur cet appareil.',
     playback_not_allowed: 'Votre compte Jellyfin n’a pas le droit de lire des médias.',
+    already_host: 'C’est vous : vous y êtes déjà.',
+    too_many_guests: 'Une soirée film accueille 5 personnes au plus.',
     generic: 'Une erreur est survenue.',
   },
   feed: {
@@ -84,6 +86,7 @@ export const fr: Messages = {
     fresh: 'Nouveau dans votre bibliothèque',
     quality: 'Très bien noté',
     continue: 'Reprendre',
+    fans: 'Les fans de {title} l’ont aussi aimé',
   },
   rows: {
     continue: 'Reprendre',
@@ -160,6 +163,13 @@ export const fr: Messages = {
     qualityAuto: 'Auto',
     qualityHint:
       'Les réglages plus bas consomment moins de données ; votre serveur peut convertir la vidéo. S’applique à cet appareil.',
+    taste: 'Vos goûts',
+    tasteButton: 'Titres que vous avez aimés',
+    tasteHint:
+      '{count} choisis. Ils affinent vos suggestions et ne reviennent jamais comme suggestion.',
+    tasteNone: 'Indiquez quelques titres que vous avez aimés, même vus ailleurs.',
+    trakt:
+      'Les suggestions « les fans ont aussi aimé » utilisent des données de Trakt. What to Watch utilise Trakt mais n’est ni approuvé ni certifié par Trakt.',
   },
   player: {
     label: 'Lecteur vidéo',
@@ -189,6 +199,54 @@ export const fr: Messages = {
     replay: 'Revoir',
     error: 'Cette vidéo ne peut pas être lue ici.',
     errorHint: 'Réessayez, ou ouvrez-la dans Jellyfin.',
+  },
+  taste: {
+    title: 'Qu’avez-vous aimé ?',
+    intro:
+      'Choisissez quelques titres que vous avez aimés, même vus ailleurs. Vos suggestions s’améliorent tout de suite.',
+    skip: 'Passer',
+    done: 'Terminé ({count})',
+    save: 'Enregistrer',
+  },
+  moods: {
+    label: 'Humeur',
+    all: 'Tout',
+    cozy: 'Cocooning',
+    funny: 'Drôle',
+    thrilling: 'Haletant',
+    mindBending: 'Déroutant',
+    dark: 'Sombre',
+    romantic: 'Romantique',
+    epic: 'Épique',
+    family: 'En famille',
+    real: 'Histoires vraies',
+    empty: 'Aucun titre non vu ne correspond à cette humeur.',
+    pick: 'Choisir une humeur',
+    clear: 'Retirer l’humeur {mood}',
+  },
+  night: {
+    title: 'Soirée film',
+    intro:
+      'Des suggestions pour tous ceux qui regardent. Ajoutez qui est avec vous : ils valident depuis leur propre app Jellyfin.',
+    you: 'Vous',
+    add: 'Ajouter quelqu’un',
+    remove: 'Retirer {name}',
+    end: 'Terminer la soirée',
+    empty: 'Ajoutez qui regarde avec vous pour des suggestions qui plairont à tout le groupe.',
+    who: 'Qui se joint à vous ?',
+    other: 'Quelqu’un d’autre',
+    qcTitle: 'Valider sur le téléphone de {name}',
+    qcSteps:
+      'Dans une app Jellyfin où {name} est connecté, ouvrez Quick Connect et saisissez ce code :',
+    qcWaiting: 'En attente de validation…',
+    passwordInstead: 'Utiliser un mot de passe',
+    qcInstead: 'Utiliser Quick Connect',
+    join: 'Rejoindre',
+    match: '{name} : {percent} %',
+    seen: '{name} l’a déjà vu',
+    computing: 'On cherche quelque chose pour tout le monde…',
+    note: 'Leur accès prend fin quand vous terminez la soirée, ou après 8 heures.',
+    dropped: 'Quelqu’un est parti : sa session Jellyfin a pris fin.',
   },
   language: { en: 'English', fr: 'Français' },
 }

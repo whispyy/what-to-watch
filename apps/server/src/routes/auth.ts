@@ -10,6 +10,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { COOKIE, clientIp, cookieOptions, deviceName } from '../http.ts'
 import type { AppEnv, Services } from '../services.ts'
 import { SESSION_MAX_AGE_SECONDS, type Session } from '../session.ts'
+import { endNight } from './night.ts'
 
 /** Sign-in with Jellyfin credentials or Quick Connect; the Jellyfin token only ever lives in the sealed cookie. */
 
@@ -193,6 +194,7 @@ export function authRoutes(services: Services) {
   routes.post('/logout', async (c) => {
     const session = await readSession(services, c)
     if (session) {
+      await endNight(services, c, session)
       try {
         await services
           .client(session.serverUrl, session.deviceId, session.deviceName, session.token)

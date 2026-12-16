@@ -21,6 +21,11 @@ const PlayerScreen = lazy(() =>
   import('./features/watch/PlayerScreen.tsx').then((m) => ({ default: m.PlayerScreen })),
 )
 
+// Movie night is an occasional screen: loaded when opened.
+const NightScreen = lazy(() =>
+  import('./features/night/NightScreen.tsx').then((m) => ({ default: m.NightScreen })),
+)
+
 // Dev-only: the import is dropped from production bundles because the branch is statically false.
 const Playground = import.meta.env.DEV
   ? lazy(() => import('./playground/Playground.tsx').then((m) => ({ default: m.Playground })))
@@ -126,6 +131,18 @@ function MainLayout() {
 
   let screen: React.JSX.Element
   if (titleMatch?.id) screen = <TitleScreen key={titleMatch.id} id={titleMatch.id} />
+  else if (pathname === '/night')
+    screen = (
+      <Suspense
+        fallback={
+          <FullScreen>
+            <Spinner label={t('common.loading')} />
+          </FullScreen>
+        }
+      >
+        <NightScreen />
+      </Suspense>
+    )
   else if (tab?.id === 'browse') screen = <BrowseScreen />
   else if (tab?.id === 'search') screen = <SearchScreen />
   else if (tab?.id === 'me') screen = <MeScreen />

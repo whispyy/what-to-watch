@@ -27,6 +27,9 @@ export interface EvaluateOptions {
   k?: number
   /** How many recent watches to replay. */
   maxCases?: number
+  /** Onboarding picks and "fans also liked" edges, as the live recommender gets them. */
+  liked?: readonly string[]
+  related?: ReadonlyMap<string, readonly string[]>
 }
 
 const DAY_MS = 86_400_000
@@ -79,6 +82,8 @@ export function evaluateRecommender(
       dismissed: [],
       userId,
       now: watchedAt - DAY_MS,
+      liked: options.liked,
+      related: options.related,
     })
     const rank = ranking.indexOf(target.id)
     if (rank >= 0) {

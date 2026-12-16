@@ -123,21 +123,28 @@ export class JellyfinClient {
     return this.#json('/Users/Me')
   }
 
+  /** Users shown on Jellyfin's sign-in screen (admins can hide them). Anonymous. */
+  publicUsers(): Promise<UserDto[]> {
+    return this.#json('/Users/Public')
+  }
+
   // ---- library ----------------------------------------------------------------------------------
 
+  /** `light`: watch state only (movie night guests), no people, overviews or images. */
   async libraryPage(
     userId: string,
     startIndex: number,
     limit: number,
+    options: { light?: boolean } = {},
   ): Promise<BaseItemDtoQueryResult> {
     const params = new URLSearchParams({
       userId,
       recursive: 'true',
       includeItemTypes: 'Movie,Series',
-      fields: LIBRARY_FIELDS.join(','),
+      fields: options.light ? 'RecursiveItemCount,ChildCount' : LIBRARY_FIELDS.join(','),
       enableUserData: 'true',
-      enableImageTypes: 'Primary,Backdrop,Logo,Thumb',
-      imageTypeLimit: '1',
+      enableImageTypes: options.light ? 'None' : 'Primary,Backdrop,Logo,Thumb',
+      imageTypeLimit: options.light ? '0' : '1',
       sortBy: 'DateCreated,SortName',
       sortOrder: 'Descending,Ascending',
       startIndex: String(startIndex),

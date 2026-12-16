@@ -272,6 +272,7 @@ describe('recommend', () => {
       rows: [],
       positiveCount: 0,
       ranking: [],
+      pool: [],
     })
   })
 })

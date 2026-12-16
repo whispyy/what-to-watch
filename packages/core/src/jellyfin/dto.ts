@@ -17,6 +17,7 @@ export interface UserDto {
   Name?: string | null
   ServerId?: string | null
   PrimaryImageTag?: string | null
+  HasPassword?: boolean
   Policy?: { IsAdministrator?: boolean; IsDisabled?: boolean; EnableMediaPlayback?: boolean }
 }
 

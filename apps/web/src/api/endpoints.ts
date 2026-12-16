@@ -2,7 +2,10 @@ import type {
   AppConfig,
   AppPrefs,
   ClipInfo,
+  ExternalKind,
+  ExternalRef,
   ItemDetail,
+  LibraryItem,
   LibraryPage,
   PlaybackReport,
   PlaybackRequest,
@@ -15,6 +18,30 @@ import type {
 } from '@wtw/core'
 import { readJson, removeKey, writeJson } from '../lib/storage.ts'
 import { ApiError, apiFetch } from './client.ts'
+
+export interface NightGuest {
+  id: string
+  name: string
+}
+
+export interface NightView {
+  guests: NightGuest[]
+  quickConnect: boolean
+}
+
+export interface NightUser {
+  id: string
+  name: string
+  hasPassword: boolean
+}
+
+export interface NightMemberView {
+  userId: string
+  name: string
+  items: Array<{ id: string; userData: LibraryItem['userData'] }>
+  dismissed: string[]
+  liked: string[]
+}
 
 export const OFFLINE_KEYS = { config: 'wtw.config', session: 'wtw.session' } as const
 
@@ -117,6 +144,47 @@ export const Api = {
     }),
 
   prefs: (signal?: AbortSignal) => apiFetch<AppPrefs>('/api/prefs', { signal }),
+
+  setLiked: (ids: string[]) =>
+    apiFetch<AppPrefs>('/api/prefs/liked', { method: 'PUT', body: { ids } }),
+
+  related: (kind: ExternalKind, key: string, signal?: AbortSignal) =>
+    apiFetch<{ related: ExternalRef[] }>(`/api/related/${kind}/${encodeURIComponent(key)}`, {
+      signal,
+    }),
+
+  night: (signal?: AbortSignal) => apiFetch<NightView>('/api/night', { signal }),
+
+  nightUsers: (signal?: AbortSignal) =>
+    apiFetch<{ users: NightUser[] }>('/api/night/users', { signal }),
+
+  nightLogin: (username: string, password: string) =>
+    apiFetch<{ guests: NightGuest[] }>('/api/night/guests/login', {
+      method: 'POST',
+      body: { username, password },
+    }),
+
+  nightQuickConnect: () =>
+    apiFetch<QuickConnectStart>('/api/night/guests/quick-connect', { method: 'POST' }),
+
+  nightQuickConnectPoll: () =>
+    apiFetch<{ status: 'pending' } | { guests: NightGuest[] }>(
+      '/api/night/guests/quick-connect/poll',
+      { method: 'POST' },
+    ),
+
+  nightRemove: (userId: string) =>
+    apiFetch<{ guests: NightGuest[] }>(`/api/night/guests/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+    }),
+
+  nightEnd: () => apiFetch<void>('/api/night', { method: 'DELETE' }),
+
+  nightMembers: (signal?: AbortSignal) =>
+    apiFetch<{ members: NightMemberView[]; dropped: string[] }>('/api/night/members', { signal }),
+
+  nightPlayed: (itemId: string) =>
+    apiFetch<void>(`/api/night/played/${encodeURIComponent(itemId)}`, { method: 'PUT' }),
 
   setNotInterested: (id: string, value: boolean) =>
     apiFetch<AppPrefs>(`/api/prefs/not-interested/${encodeURIComponent(id)}`, {

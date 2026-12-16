@@ -204,12 +204,12 @@ describe('library and media', () => {
     const { call, login, library } = setup()
     await login()
     const id = (await library())[0]?.id as string
-    expect(await (await call('/api/prefs')).json()).toEqual({ notInterested: [] })
+    expect(await (await call('/api/prefs')).json()).toEqual({ notInterested: [], liked: [] })
     const put = (value: boolean) =>
       call(`/api/prefs/not-interested/${id}`, { method: 'PUT', body: { value } })
-    expect(await (await put(true)).json()).toEqual({ notInterested: [id] })
-    expect(await (await call('/api/prefs')).json()).toEqual({ notInterested: [id] })
-    expect(await (await put(false)).json()).toEqual({ notInterested: [] })
+    expect(await (await put(true)).json()).toEqual({ notInterested: [id], liked: [] })
+    expect(await (await call('/api/prefs')).json()).toEqual({ notInterested: [id], liked: [] })
+    expect(await (await put(false)).json()).toEqual({ notInterested: [], liked: [] })
   })
 
   it('requires a session for every library and media route', async () => {
