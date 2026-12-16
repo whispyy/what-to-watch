@@ -10,6 +10,9 @@ const PUBLIC_PRECACHE = [
   '/icons/icon-192.png',
 ]
 
+/** Chunks only useful online (the HLS engine for streaming): not worth downloading at install time. */
+const ONLINE_ONLY = /^assets\/hls[.-]/
+
 /**
  * Emits `sw.js` at build time from `pwa/sw.js`, injecting the hashed bundle files to precache and a version
  * derived from them, so every deploy installs a fresh shell and drops the previous one. No PWA dependency.
@@ -20,7 +23,9 @@ export function serviceWorkerPlugin(): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       const assets = Object.keys(bundle)
-        .filter((file) => file.startsWith('assets/') && !file.endsWith('.map'))
+        .filter(
+          (file) => file.startsWith('assets/') && !file.endsWith('.map') && !ONLINE_ONLY.test(file),
+        )
         .map((file) => `/${file}`)
       const precache = [...PUBLIC_PRECACHE, ...assets].sort()
       const version = createHash('sha256').update(precache.join('\n')).digest('hex').slice(0, 12)

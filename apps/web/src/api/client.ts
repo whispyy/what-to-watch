@@ -24,6 +24,8 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
+  /** Lets the request outlive the page (playback "stopped" reports on page hide). */
+  keepalive?: boolean
 }
 
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -39,6 +41,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
       headers,
       credentials: 'same-origin',
       signal: options.signal,
+      keepalive: options.keepalive,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     })
   } catch (error) {

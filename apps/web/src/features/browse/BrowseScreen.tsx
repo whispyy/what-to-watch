@@ -5,7 +5,6 @@ import {
   EmptyState,
   Icon,
   KenBurnsImage,
-  LinkButton,
   Media,
   Metrics,
   PosterCard,
@@ -27,6 +26,7 @@ import {
   rowTitle,
 } from '../recommendations/format.ts'
 import { useRecommendations } from '../recommendations/useRecommendations.ts'
+import { PlayButton } from '../watch/PlayButton.tsx'
 import { HoverPreviewProvider, useHoverPreview } from './HoverPreview.tsx'
 
 /** "Browse": HolyArrs-style hero billboard plus recommendation rails (D10). */
@@ -115,14 +115,7 @@ function Hero(props: { item: LibraryItem; recommendation: Recommendation }) {
         <HeroTitle>{item.title}</HeroTitle>
         <HeroMeta>{metaParts(t, item).join(' · ')}</HeroMeta>
         <HeroActions>
-          <LinkButton
-            href={artwork.playUrl(item)}
-            target="_blank"
-            rel="noopener noreferrer"
-            icon="play"
-          >
-            {t('feed.play')}
-          </LinkButton>
+          <PlayButton item={item} />
           <Button variant="glass" icon="info" onClick={() => navigate(`/title/${item.id}`)}>
             {t('feed.details')}
           </Button>

@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { LibraryItem, PersonRef, SessionView } from '@wtw/core'
+import type { LibraryItem, PersonRef, PlaybackSession, PlayTarget, SessionView } from '@wtw/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.tsx'
-import { setYoutubeAuto } from './features/player/playbackPrefs.ts'
+import { setPlayIn, setYoutubeAuto } from './features/player/playbackPrefs.ts'
 
 /** App-level flows against a fake /api: sign in, personalised feed, not interested + undo, title page, sign out. */
 
@@ -85,10 +85,46 @@ function json(body: unknown, status = 200) {
   })
 }
 
-let state: { session: SessionView | null; notInterested: string[] }
+const PLAY_TARGET: PlayTarget = {
+  id: 'b1',
+  kind: 'movie',
+  title: 'Glass Horizon',
+  runtimeSeconds: 6000,
+  resumeSeconds: 1200,
+  played: false,
+}
+
+const PLAYBACK_SESSION: PlaybackSession = {
+  itemId: 'b1',
+  mediaSourceId: 'ms1',
+  playSessionId: 'ps1',
+  playMethod: 'DirectPlay',
+  stream: { url: '/api/video/b1?ms=ms1', protocol: 'file' },
+  durationSeconds: 6000,
+  audioTracks: [{ index: 1, label: 'English - AAC', isDefault: true }],
+  subtitleTracks: [
+    {
+      index: 2,
+      label: 'English - SUBRIP',
+      isDefault: false,
+      isForced: false,
+      delivery: 'external',
+      url: '/api/subtitles/b1/ms1/2.vtt',
+    },
+  ],
+  audioStreamIndex: 1,
+  subtitleStreamIndex: -1,
+}
+
+let state: {
+  session: SessionView | null
+  notInterested: string[]
+  sessionRequests: unknown[]
+  reports: Array<{ event: string; body: Record<string, unknown>; keepalive?: boolean }>
+}
 
 beforeEach(() => {
-  state = { session: null, notInterested: [] }
+  state = { session: null, notInterested: [], sessionRequests: [], reports: [] }
   localStorage.setItem('wtw.locale', 'en')
   vi.stubGlobal(
     'IntersectionObserver',
@@ -144,6 +180,20 @@ beforeEach(() => {
           ? [...state.notInterested, id]
           : state.notInterested.filter((x) => x !== id)
         return json({ notInterested: state.notInterested })
+      }
+      if (url.pathname === '/api/play/b1') return json(PLAY_TARGET)
+      if (url.pathname === '/api/play/b1/session' && method === 'POST') {
+        state.sessionRequests.push(JSON.parse(String(init.body)))
+        return json(PLAYBACK_SESSION)
+      }
+      const report = /^\/api\/playback\/(start|progress|stopped)$/.exec(url.pathname)
+      if (report && method === 'POST') {
+        state.reports.push({
+          event: report[1] as string,
+          body: JSON.parse(String(init.body)),
+          keepalive: init.keepalive,
+        })
+        return new Response(null, { status: 204 })
       }
       const item = /^\/api\/items\/(\w+)$/.exec(url.pathname)
       if (item) {
@@ -202,9 +252,8 @@ describe('App', () => {
     expect(
       within(first).getByText(/Directed by Mara Venn, like (Orbital Drift|The Quiet Signal)/),
     ).toBeTruthy()
-    expect(within(first).getByRole('link', { name: 'Play' }).getAttribute('href')).toBe(
-      'https://jellyfin.example.com/web/#/details?id=b1&serverId=srv',
-    )
+    // Plays in the app by default (D55).
+    expect(within(first).getByRole('button', { name: 'Play' })).toBeTruthy()
     // Watched titles never appear.
     expect(screen.queryByRole('article', { name: 'Orbital Drift' })).toBeNull()
 
@@ -274,7 +323,7 @@ describe('App', () => {
 
     fireEvent.pointerEnter(zone, { pointerType: 'mouse' })
     const card = await screen.findByRole('group', { name: 'Best Man Down' })
-    expect(within(card).getByRole('link', { name: 'Play' })).toBeTruthy()
+    expect(within(card).getByRole('button', { name: 'Play' })).toBeTruthy()
 
     fireEvent.pointerLeave(zone, { pointerType: 'mouse' })
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Best Man Down' })).toBeNull())
@@ -312,5 +361,77 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Me' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
     expect(await screen.findByText('Sign in with Jellyfin')).toBeTruthy()
+  })
+  it('opens Jellyfin instead when the device is set to play there', async () => {
+    state.session = SESSION
+    setPlayIn('jellyfin')
+    try {
+      renderApp()
+      const first = await screen.findByRole('article', { name: 'Glass Horizon' })
+      expect(within(first).getByRole('link', { name: 'Play' }).getAttribute('href')).toBe(
+        'https://jellyfin.example.com/web/#/details?id=b1&serverId=srv',
+      )
+    } finally {
+      setPlayIn('app')
+    }
+  })
+
+  it('plays in the app from the resume point and reports progress to Jellyfin', async () => {
+    state.session = SESSION
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    renderApp()
+    const first = await screen.findByRole('article', { name: 'Glass Horizon' })
+    fireEvent.click(within(first).getByRole('button', { name: 'Play' }))
+
+    const player = await screen.findByRole('region', { name: 'Video player' })
+    expect(window.location.pathname).toBe('/watch/b1')
+    // No tab bar over the film.
+    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull()
+    expect(within(player).getByRole('heading', { name: 'Glass Horizon' })).toBeTruthy()
+
+    // The server got this browser's capabilities (it builds the Jellyfin DeviceProfile from them).
+    await waitFor(() => expect(state.sessionRequests).toHaveLength(1))
+    expect(state.sessionRequests[0]).toMatchObject({ capabilities: { hls: expect.any(Boolean) } })
+    const video = player.querySelector('video') as HTMLVideoElement
+    await waitFor(() => expect(video.getAttribute('src')).toBe('/api/video/b1?ms=ms1'))
+    await waitFor(() => expect(play).toHaveBeenCalled())
+    // External subtitles are side tracks the browser can switch instantly.
+    expect(video.querySelector('track')?.getAttribute('src')).toBe('/api/subtitles/b1/ms1/2.vtt')
+
+    // Resume: once the metadata is known, playback jumps to the saved position.
+    fireEvent(video, new Event('loadedmetadata'))
+    expect(video.currentTime).toBe(1200)
+
+    fireEvent(video, new Event('playing'))
+    await waitFor(() => expect(state.reports.map((r) => r.event)).toEqual(['start']))
+    expect(state.reports[0]?.body).toMatchObject({
+      itemId: 'b1',
+      playSessionId: 'ps1',
+      playMethod: 'DirectPlay',
+      positionSeconds: 1200,
+    })
+
+    fireEvent.click(within(player).getByRole('button', { name: 'Audio and subtitles' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Audio and subtitles' })
+    expect(within(sheet).getByRole('radio', { name: 'Off' }).getAttribute('aria-checked')).toBe(
+      'true',
+    )
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'English - SUBRIP' }))
+    await waitFor(() =>
+      expect(state.reports.at(-1)).toMatchObject({
+        event: 'progress',
+        body: { event: 'subtitletrackchange', subtitleStreamIndex: 2 },
+      }),
+    )
+    // Still the same stream: subtitles switched without a new playback session.
+    expect(state.sessionRequests).toHaveLength(1)
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+
+    // Leaving stops the session with the position, as a request that survives the page.
+    fireEvent.click(within(player).getByRole('button', { name: 'Close player' }))
+    await waitFor(() => expect(state.reports.at(-1)?.event).toBe('stopped'))
+    expect(state.reports.at(-1)).toMatchObject({ keepalive: true, body: { positionSeconds: 1200 } })
+    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeTruthy()
   })
 })

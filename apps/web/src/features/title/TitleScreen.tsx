@@ -20,13 +20,16 @@ import { Queries } from '../../api/queries.ts'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { goBack } from '../../router/router.tsx'
 import { useArtwork } from '../library/artwork.ts'
+import { usePlayIn } from '../player/playbackPrefs.ts'
 import { useSound } from '../player/SoundContext.tsx'
 import { TrailerPlayer } from '../player/TrailerPlayer.tsx'
 import { useNotInterested } from '../prefs/usePrefs.ts'
 import { metaParts, reasonText } from '../recommendations/format.ts'
 import { useRecommendations } from '../recommendations/useRecommendations.ts'
+import { PlayButton } from '../watch/PlayButton.tsx'
+import { useSetPlayed } from '../watch/useSetPlayed.ts'
 
-/** Title page: hero (backdrop or trailer), metadata, why it was picked, Play in Jellyfin, cast and credits. */
+/** Title page: hero (backdrop or trailer), metadata, why it was picked, Play/Resume, watched state, cast and credits. */
 export function TitleScreen(props: { id: string }) {
   const { id } = props
   const { t } = useI18n()
@@ -35,7 +38,15 @@ export function TitleScreen(props: { id: string }) {
   const { itemsById, output, dismissed, isLoading } = useRecommendations()
   const detail = useQuery(Queries.item(id))
   const notInterested = useNotInterested()
+  const setPlayed = useSetPlayed()
+  const playIn = usePlayIn()
   const [trailerOn, setTrailerOn] = useState(false)
+  // Series: which episode "Play" starts (in progress, next, or the first).
+  const kind = (detail.data?.item ?? itemsById.get(id))?.kind
+  const playTarget = useQuery({
+    ...Queries.playTarget(id),
+    enabled: kind === 'series' && playIn === 'app',
+  })
 
   const item = detail.data?.item ?? itemsById.get(id)
   if (!item) {
@@ -58,6 +69,23 @@ export function TitleScreen(props: { id: string }) {
   const cast = people.filter((p) => p.role === 'actor')
   const directors = people.filter((p) => p.role === 'director').map((p) => p.name)
   const writers = people.filter((p) => p.role === 'writer').map((p) => p.name)
+
+  const position = item.kind === 'movie' ? (item.userData.positionMinutes ?? 0) : 0
+  const resumable = position > 0 && playIn === 'app'
+  const minutesLeft =
+    resumable && item.runtimeMinutes ? Math.max(1, item.runtimeMinutes - position) : null
+  const episode = playTarget.data
+  const episodeLabel =
+    episode?.season !== undefined && episode.episode !== undefined
+      ? t('player.episode', { season: episode.season, episode: episode.episode })
+      : null
+  const playLabel = episodeLabel
+    ? t(episode && episode.resumeSeconds > 0 ? 'title.resumeEpisode' : 'title.playEpisode', {
+        episode: episodeLabel,
+      })
+    : resumable
+      ? t('title.resume')
+      : t('feed.play')
 
   return (
     <Page>
@@ -103,15 +131,14 @@ export function TitleScreen(props: { id: string }) {
         </Meta>
 
         <Actions>
-          <LinkButton
-            href={artwork.playUrl(item)}
-            target="_blank"
-            rel="noopener noreferrer"
-            icon="play"
-            size="lg"
-          >
-            {t('feed.play')}
-          </LinkButton>
+          <PlayButton item={item} size="lg">
+            {playLabel}
+          </PlayButton>
+          {resumable && (
+            <PlayButton item={item} size="lg" variant="secondary" icon="restart" fromStart>
+              {t('title.startOver')}
+            </PlayButton>
+          )}
           {!trailerOn && (
             // Without a trailer, the player falls back to a scene from the media itself (D6).
             <Button variant="secondary" icon="play" size="lg" onClick={() => setTrailerOn(true)}>
@@ -119,14 +146,39 @@ export function TitleScreen(props: { id: string }) {
             </Button>
           )}
         </Actions>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={isDismissed ? 'check' : 'eyeOff'}
-          onClick={() => notInterested.mutate({ id, value: !isDismissed })}
-        >
-          {isDismissed ? t('title.interested') : t('title.notInterested')}
-        </Button>
+        {minutesLeft !== null && (
+          <Caption>{t('title.minutesLeft', { minutes: minutesLeft })}</Caption>
+        )}
+        <SecondaryActions>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={item.userData.played ? 'restart' : 'check'}
+            onClick={() => setPlayed.mutate({ id, value: !item.userData.played })}
+          >
+            {item.userData.played ? t('title.markUnwatched') : t('title.markWatched')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={isDismissed ? 'check' : 'eyeOff'}
+            onClick={() => notInterested.mutate({ id, value: !isDismissed })}
+          >
+            {isDismissed ? t('title.interested') : t('title.notInterested')}
+          </Button>
+          {playIn === 'app' && (
+            <LinkButton
+              variant="ghost"
+              size="sm"
+              icon="external"
+              href={artwork.playUrl(item)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t('title.openInJellyfin')}
+            </LinkButton>
+          )}
+        </SecondaryActions>
 
         {item.genres.length > 0 && (
           <Genres>
@@ -301,6 +353,19 @@ const Actions = styled.div`
   ${Media.md} {
     width: auto;
   }
+`
+
+const Caption = styled.p`
+  margin-top: calc(-1 * ${Metrics.space.xs});
+  color: ${Colors.text.tertiary};
+  font-size: ${Typography.size.caption};
+`
+
+const SecondaryActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${Metrics.space.xs};
+  margin-left: calc(-1 * ${Metrics.space.sm});
 `
 
 const Genres = styled.div`

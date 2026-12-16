@@ -11,6 +11,8 @@ export const queryKeys = {
   localTrailer: (id: string) => ['local-trailer', id] as const,
   clip: (id: string) => ['clip', id] as const,
   prefs: (userId: string) => ['prefs', userId] as const,
+  playTarget: (id: string) => ['play-target', id] as const,
+  nextTarget: (id: string) => ['next-target', id] as const,
 }
 
 export const Queries = {
@@ -42,6 +44,21 @@ export const Queries = {
       queryKey: queryKeys.clip(id),
       queryFn: ({ signal }) => Api.clip(id, signal),
       staleTime: 30 * 60_000,
+      retry: false,
+    }),
+  /** Resume points change with every playback: always refetch when a screen asks. */
+  playTarget: (id: string) =>
+    queryOptions({
+      queryKey: queryKeys.playTarget(id),
+      queryFn: ({ signal }) => Api.playTarget(id, signal),
+      staleTime: 0,
+      retry: 1,
+    }),
+  nextTarget: (id: string) =>
+    queryOptions({
+      queryKey: queryKeys.nextTarget(id),
+      queryFn: ({ signal }) => Api.nextTarget(id, signal),
+      staleTime: 60_000,
       retry: false,
     }),
   prefs: (userId: string) =>

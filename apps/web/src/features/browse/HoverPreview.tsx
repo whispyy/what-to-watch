@@ -4,7 +4,6 @@ import {
   Icon,
   IconButton,
   Layers,
-  LinkButton,
   Metrics,
   Motion,
   Radii,
@@ -32,6 +31,7 @@ import { useSound } from '../player/SoundContext.tsx'
 import { TrailerPlayer } from '../player/TrailerPlayer.tsx'
 import { useNotInterested } from '../prefs/usePrefs.ts'
 import { metaParts, reasonText } from '../recommendations/format.ts'
+import { PlayButton } from '../watch/PlayButton.tsx'
 
 /**
  * Desktop hover preview (D28, HolyArrs' signature): rest the mouse 400 ms on a poster and a floating card opens with
@@ -197,15 +197,7 @@ function PreviewCard(props: {
         <Title>{item.title}</Title>
         <Meta>{metaParts(t, item).join(' · ')}</Meta>
         <Actions>
-          <LinkButton
-            href={artwork.playUrl(item)}
-            target="_blank"
-            rel="noopener noreferrer"
-            icon="play"
-            size="sm"
-          >
-            {t('feed.play')}
-          </LinkButton>
+          <PlayButton item={item} size="sm" onPlay={onClose} />
           <IconButton
             icon="info"
             label={t('feed.details')}
