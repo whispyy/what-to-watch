@@ -1,8 +1,8 @@
 # What to Watch
 
-A self-hosted, mobile-first "what should I watch tonight?" companion for **Jellyfin**. Each household member signs in with their own Jellyfin account and gets a vertical trailer feed of the **unwatched** titles in their library, ranked by a small built-in recommender that explains its picks. Play opens the title in Jellyfin, and in-app playback comes later.
+A self-hosted, mobile-first "what should I watch tonight?" companion for **Jellyfin**. Each household member signs in with their own Jellyfin account and gets a vertical trailer feed of the **unwatched** titles in their library, ranked by a small built-in recommender that explains its picks. Play starts the film or episode right in the app, with resume and "watched" synced back to Jellyfin (or opens Jellyfin, per device).
 
-> Status: **Phase 1 (MVP)**. Sign in with Jellyfin, get a personalised vertical trailer feed, browse rows, open title pages, search, and play in Jellyfin. See [`docs/overview.md`](docs/overview.md).
+> Status: **Phase 3**. Sign in with Jellyfin, get a personalised vertical trailer feed, browse rows, open title pages, search, and watch in the app with progress synced to Jellyfin. See [`docs/overview.md`](docs/overview.md).
 
 ## Stack
 
@@ -28,7 +28,7 @@ npm run dev           # API on :8097 + Vite on :5173 (reachable from your phone 
 npm run dev:mock      # same, plus a fake Jellyfin on :8096 — sign in as alice/alice (history) or bob/bob (new user)
 ```
 
-With the mock, set `MOCK_VIDEO_FILE=/path/to/small-h264.mp4` to make trailers and clips really play. `PORT` and `MOCK_JELLYFIN_PORT` change the ports.
+With the mock, set `MOCK_VIDEO_FILE=/path/to/small-h264.mp4` to make trailers, clips and direct play really play, and `MOCK_HLS_DIR` to an ffmpeg fMP4 HLS folder (`ffmpeg -i in.mp4 -c copy -f hls -hls_playlist_type vod -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_filename 'seg%d.m4s' main.m3u8`) to make in-app transcodes play. `PORT` and `MOCK_JELLYFIN_PORT` change the ports.
 
 - App: http://localhost:5173 · UI kit playground: http://localhost:5173/playground (dev only)
 - `npm run check`: lint (Biome) + type-check (tsc) + tests (Vitest)

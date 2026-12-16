@@ -5,7 +5,7 @@ Research and decisions for **what-to-watch**, a self-hosted, mobile-first "what 
 Suggested reading order:
 
 1. [`overview.md`](overview.md): the idea, architecture, screens, roadmap and risks, on one page.
-2. [`decisions.md`](decisions.md): every product decision (D1–D13) and technical default (D14–D28), with the reasoning behind each.
+2. [`decisions.md`](decisions.md): every product decision (D1–D13), technical default (D14–D28) and later decision (D29–D57, including in-app playback), with the reasoning behind each.
 3. [`architecture/`](architecture/): architecture decision records.
    - [`001-deployment-targets.md`](architecture/001-deployment-targets.md): one codebase, Docker and Vercel.
 4. [`security/`](security/): dependency scan reports (org policy D9).

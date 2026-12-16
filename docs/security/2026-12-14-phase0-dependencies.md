@@ -74,3 +74,11 @@ There's no npm package to scan here. The browser loads `https://www.youtube.com/
 - **Scope:** loaded on demand, never on the sign-in screen. The player itself runs in a cross-origin `youtube-nocookie.com` iframe.
 - **Exposure:** the widget script runs in our page origin. It can't read our session cookie (httpOnly), and the Jellyfin token never reaches the page in proxy mode (Docker).
 - **Residual risk:** we trust Google's script, which is the standard trade-off of embedding YouTube. **Mitigated in Phase 2:** the CSP allows only these YouTube origins (D47), and a per-device privacy mode loads YouTube only after a tap (D48).
+
+## Addendum: Phase 3 (2026-12-16)
+
+| Package | Version | Use | Result |
+|---|---|---|---|
+| hls.js | 1.7.4 (2026-10-28; 1.7.5 is younger than 14 days) | HLS playback outside Apple devices, lazy-loaded by the player | **PASS**: 0 audit findings, signature and provenance attestation verified, 0 OSV advisories, no install scripts (its `prepare: husky` never runs for registry installs), no dependencies, 0 heuristic hits |
+
+Manual review of `dist/hls.mjs`: no `eval`, `new Function`, cookie or storage access. Every URL in the bundle is a comment (spec and issue links). Network calls go only to the playlist, segment and key URLs the app hands it. Its optional inline worker uses a `blob:` URL; we turn it off (`enableWorker: false`), so the CSP keeps `worker-src 'self'`. The installed tarball's integrity hash matches the scanned one.
