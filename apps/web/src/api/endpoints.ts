@@ -107,11 +107,20 @@ export const Api = {
   item: (id: string, signal?: AbortSignal) =>
     apiFetch<ItemDetail>(`/api/items/${encodeURIComponent(id)}`, { signal }),
 
-  localTrailer: (id: string, signal?: AbortSignal) =>
-    apiFetch<{ url: string }>(`/api/items/${encodeURIComponent(id)}/local-trailer`, { signal }),
+  /** `lang`: the app language, so the server prefers a trailer or audio track in it (D62). */
+  localTrailer: (id: string, lang: string, signal?: AbortSignal) =>
+    apiFetch<{ url: string }>(
+      `/api/items/${encodeURIComponent(id)}/local-trailer?${new URLSearchParams({ lang })}`,
+      { signal },
+    ),
 
-  clip: (id: string, signal?: AbortSignal) =>
-    apiFetch<ClipInfo>(`/api/items/${encodeURIComponent(id)}/clip`, { signal }),
+  clip: (id: string, lang: string, signal?: AbortSignal) =>
+    apiFetch<ClipInfo>(
+      `/api/items/${encodeURIComponent(id)}/clip?${new URLSearchParams({ lang })}`,
+      {
+        signal,
+      },
+    ),
 
   playTarget: (id: string, signal?: AbortSignal) =>
     apiFetch<PlayTarget>(`/api/play/${encodeURIComponent(id)}`, { signal }),

@@ -648,7 +648,9 @@ export function mediaSourceFor(seed: string, minutes: number, remux: boolean): M
         VideoRange: 'SDR',
         Index: 0,
       },
-      { Type: 'Audio', Codec: remux ? 'ac3' : 'aac', IsDefault: true, Index: 1 },
+      { Type: 'Audio', Codec: remux ? 'ac3' : 'aac', Language: 'eng', IsDefault: true, Index: 1 },
+      // A dubbed track, so language-aware clips have something to pick (D62).
+      { Type: 'Audio', Codec: 'aac', Language: 'fre', IsDefault: false, Index: 2 },
     ],
   }
 }

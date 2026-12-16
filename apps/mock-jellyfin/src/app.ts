@@ -56,9 +56,33 @@ export interface PlaybackReportRecord {
 }
 
 const LOCKOUT_AFTER = 3
-/** One fictional title has a (fake-bytes) local trailer, to exercise the local-trailer path. */
+/** One fictional title has (fake-bytes) local trailers, in English and in French, to exercise the local-trailer path. */
 const LOCAL_TRAILER_TITLE = 'Glass Horizon'
 const LOCAL_TRAILER_ID = idFor('trailer:Glass Horizon')
+const LOCAL_TRAILER_FR_ID = idFor('trailer:Glass Horizon:fr')
+
+function localTrailerDtos(): BaseItemDto[] {
+  const trailer = (id: string, name: string, language: string): BaseItemDto => ({
+    Id: id,
+    Name: name,
+    Type: 'Trailer',
+    MediaSources: [
+      {
+        Id: id,
+        Container: 'mov,mp4,m4a,3gp,3g2,mj2',
+        Protocol: 'File',
+        MediaStreams: [
+          { Type: 'Video', Codec: 'h264', Index: 0 },
+          { Type: 'Audio', Codec: 'aac', Language: language, IsDefault: true, Index: 1 },
+        ],
+      },
+    ],
+  })
+  return [
+    trailer(LOCAL_TRAILER_ID, `${LOCAL_TRAILER_TITLE} (Trailer)`, 'eng'),
+    trailer(LOCAL_TRAILER_FR_ID, `${LOCAL_TRAILER_TITLE} (Bande-annonce VF)`, 'fre'),
+  ]
+}
 const FAKE_VIDEO = new Uint8Array(4096).map((_, i) => i % 256)
 
 export function createMockJellyfin(options: MockJellyfinOptions = {}) {
@@ -233,8 +257,8 @@ export function createMockJellyfin(options: MockJellyfinOptions = {}) {
     if (user instanceof Response) return user
     const ids = c.req.query('ids')?.split(',')
     const types = (c.req.query('includeItemTypes') ?? 'Movie,Series').split(',')
-    const all = userItems(user.name, user.userId).filter((item) =>
-      ids ? ids.includes(item.Id) : types.includes(item.Type as string),
+    const all = [...userItems(user.name, user.userId), ...(ids ? localTrailerDtos() : [])].filter(
+      (item) => (ids ? ids.includes(item.Id) : types.includes(item.Type as string)),
     )
     const start = Number(c.req.query('startIndex') ?? 0)
     const limit = Number(c.req.query('limit') ?? all.length)
@@ -260,9 +284,8 @@ export function createMockJellyfin(options: MockJellyfinOptions = {}) {
     if (user instanceof Response) return user
     const fixture = findFixture(c.req.param('id'))
     if (fixture?.title !== LOCAL_TRAILER_TITLE) return c.json([])
-    return c.json([
-      { Id: LOCAL_TRAILER_ID, Name: `${LOCAL_TRAILER_TITLE} (Trailer)`, Type: 'Trailer' },
-    ])
+    // Like Jellyfin, the list comes without media sources.
+    return c.json(localTrailerDtos().map(({ Id, Name, Type }) => ({ Id, Name, Type })))
   })
 
   // Images are anonymous in Jellyfin.
@@ -491,7 +514,8 @@ export function createMockJellyfin(options: MockJellyfinOptions = {}) {
     const user = requireUser(c)
     if (user instanceof Response) return user
     const id = c.req.param('id')
-    if (id !== LOCAL_TRAILER_ID && !isPlayableId(id)) return c.text('Not found', 404)
+    if (id !== LOCAL_TRAILER_ID && id !== LOCAL_TRAILER_FR_ID && !isPlayableId(id))
+      return c.text('Not found', 404)
     const range = /^bytes=(\d+)-(\d*)$/.exec(c.req.header('Range') ?? '')
     if (!range) {
       return c.body(video, 200, {
@@ -711,3 +735,4 @@ function vttTime(seconds: number): string {
 export { FIXTURES, firstEpisodeOf, idFor, imdbFor, SERVER_ID, USERS } from './fixtures.ts'
 export { createMockTrakt } from './trakt.ts'
 export const MOCK_LOCAL_TRAILER_ID = LOCAL_TRAILER_ID
+export const MOCK_LOCAL_TRAILER_FR_ID = LOCAL_TRAILER_FR_ID

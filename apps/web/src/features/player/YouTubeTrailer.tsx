@@ -1,3 +1,4 @@
+import { isLanguage } from '@wtw/core'
 import { useEffect, useRef } from 'react'
 import styled from 'styled-components'
 import { useSound } from './SoundContext.tsx'
@@ -5,6 +6,10 @@ import { loadYouTubeApi, YT_STATE, type YTPlayer } from './youtube.ts'
 
 interface YouTubeTrailerProps {
   videoId: string
+  /** App language: YouTube's interface and preferred caption language (D62). */
+  locale: string
+  /** The trailer's language when its title says; captions turn on when it isn't the app's. */
+  trailerLanguage?: string
   onPlaying: () => void
   onProgress: (fraction: number) => void
   /** Embedding disabled, video removed, API blocked…: move on to the next source. */
@@ -17,7 +22,8 @@ interface YouTubeTrailerProps {
  * Mounted only for the active feed item: one live player at a time.
  */
 export function YouTubeTrailer(props: YouTubeTrailerProps) {
-  const { videoId, onPlaying, onProgress, onFail } = props
+  const { videoId, locale, trailerLanguage, onPlaying, onProgress, onFail } = props
+  const foreign = trailerLanguage !== undefined && !isLanguage(trailerLanguage, locale)
   const hostRef = useRef<HTMLDivElement>(null)
   const { muted, register, forceMuted } = useSound()
   const mutedRef = useRef(muted)
@@ -71,6 +77,10 @@ export function YouTubeTrailer(props: YouTubeTrailerProps) {
             fs: 0,
             rel: 0,
             iv_load_policy: 3,
+            hl: locale,
+            cc_lang_pref: locale,
+            // Captions in the app's language (when YouTube has them) for a trailer we know is in another one.
+            ...(foreign ? { cc_load_policy: 1 } : {}),
             origin: window.location.origin,
           },
           events: {
@@ -112,7 +122,7 @@ export function YouTubeTrailer(props: YouTubeTrailerProps) {
       }
       mount.remove()
     }
-  }, [videoId, register])
+  }, [videoId, register, locale, foreign])
 
   return <Host ref={hostRef} data-youtube-player />
 }

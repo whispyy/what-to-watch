@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { ClipInfo, LibraryItem } from '@wtw/core'
+import { type ClipInfo, type LibraryItem, preferLanguage } from '@wtw/core'
 import { Colors, IconButton, KenBurnsImage, Metrics, Motion, Typography } from '@wtw/ui'
 import { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
@@ -13,7 +13,7 @@ export type TeaserKind = 'local' | 'youtube' | 'clip'
 
 type Source =
   | { kind: 'local'; key: string; url: string }
-  | { kind: 'youtube'; key: string; videoId: string }
+  | { kind: 'youtube'; key: string; videoId: string; language?: string }
   | { kind: 'clip'; key: string; url: string; window: PlaybackWindow }
 
 interface TrailerPlayerProps {
@@ -30,32 +30,34 @@ interface TrailerPlayerProps {
  * Teaser source ladder (D6): Jellyfin local trailer → YouTube trailer(s) → ~25 s clip from the media itself →
  * Ken Burns backdrop. Each failure moves to the next rung silently. The clip is only requested once every trailer
  * has failed, so Jellyfin is never asked to stream or transcode when a trailer works.
+ * Within each rung, the app's language comes first when there is a choice (D62).
  */
 export function TrailerPlayer(props: TrailerPlayerProps) {
   const { item, active, backdropUrl, onProgress, onTeaserChange } = props
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
   const [playingKey, setPlayingKey] = useState<string | null>(null)
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const youtubeAuto = useYoutubeAuto()
   const [youtubeConsent, setYoutubeConsent] = useState(false)
   if (!active && playingKey !== null) setPlayingKey(null) // re-activation must fade in again, not flash
 
   const hasLocal = item.trailers.localCount > 0
-  const local = useQuery({ ...Queries.localTrailer(item.id), enabled: active && hasLocal })
+  const local = useQuery({ ...Queries.localTrailer(item.id, locale), enabled: active && hasLocal })
 
   const trailers = useMemo<Source[]>(() => {
     const list: Source[] = []
     if (local.data?.url)
       list.push({ kind: 'local', key: `local:${local.data.url}`, url: local.data.url })
-    for (const videoId of item.trailers.youtube)
-      list.push({ kind: 'youtube', key: `yt:${videoId}`, videoId })
+    const languages = item.trailers.languages ?? {}
+    for (const videoId of preferLanguage(item.trailers.youtube, (id) => languages[id], locale))
+      list.push({ kind: 'youtube', key: `yt:${videoId}`, videoId, language: languages[videoId] })
     return list
-  }, [local.data?.url, item.trailers.youtube])
+  }, [local.data?.url, item.trailers.youtube, item.trailers.languages, locale])
 
   // While the local trailer URL resolves, don't jump ahead.
   const waitingForLocal = hasLocal && local.isPending && active
   const trailersExhausted = !waitingForLocal && trailers.every((source) => failed.has(source.key))
-  const clip = useQuery({ ...Queries.clip(item.id), enabled: active && trailersExhausted })
+  const clip = useQuery({ ...Queries.clip(item.id, locale), enabled: active && trailersExhausted })
 
   const sources = useMemo<Source[]>(
     () => (clip.data ? [...trailers, clipSource(clip.data)] : trailers),
@@ -91,6 +93,8 @@ export function TrailerPlayer(props: TrailerPlayerProps) {
             <YouTubeTrailer
               key={current.key}
               videoId={current.videoId}
+              locale={locale}
+              trailerLanguage={current.language}
               onPlaying={() => setPlayingKey(current.key)}
               onProgress={progress}
               onFail={() => fail(current.key)}

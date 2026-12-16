@@ -1,16 +1,20 @@
 import {
+  audioTrackFor,
   CLIP_DURATION_SECONDS,
   type ClipInfo,
   clipStartSeconds,
   decodePrefs,
   encodePrefs,
   isBrowserPlayable,
+  isLanguage,
   mapLibraryItem,
   mapPeople,
   PREFS_CLIENT,
   PREFS_ID,
+  parseLocale,
   setLiked,
   toggleNotInterested,
+  trailerNameLanguage,
 } from '@wtw/core'
 import { Hono } from 'hono'
 import type { AppEnv, Services } from '../services.ts'
@@ -52,8 +56,27 @@ export function libraryRoutes(services: Services) {
     const id = c.req.param('id')
     if (!ITEM_ID.test(id)) return c.json({ error: 'invalid_id' }, 400)
     const session = c.get('session')
-    const trailers = await c.get('jellyfin').localTrailers(session.userId, id)
-    const trailer = trailers[0]
+    const jellyfin = c.get('jellyfin')
+    const trailers = await jellyfin.localTrailers(session.userId, id)
+    let trailer = trailers[0]
+    // Several local trailers (e.g. "Trailer" and "Bande-annonce VF"): the one in the app's language (D62).
+    const locale = parseLocale(c.req.query('lang'))
+    if (locale && trailers.length > 1) {
+      const withSources = new Map(
+        (
+          await jellyfin.mediaInfoMany(
+            session.userId,
+            trailers.map((t) => t.Id),
+          )
+        ).map((dto) => [dto.Id, dto]),
+      )
+      trailer =
+        trailers.find((candidate) => {
+          const source = withSources.get(candidate.Id)?.MediaSources?.[0]
+          const track = source ? audioTrackFor(source, locale) : null
+          return track?.isDefault || isLanguage(trailerNameLanguage(candidate.Name), locale)
+        }) ?? trailer
+    }
     if (!trailer?.Id) return c.json({ error: 'not_found' }, 404)
     if (services.config.target !== 'vercel') return c.json({ url: `/api/video/${trailer.Id}` })
     // Direct media mode (ADR-001 §3): the browser streams from Jellyfin with the user's token.
@@ -86,7 +109,12 @@ export function libraryRoutes(services: Services) {
 
     const startSeconds = clipStartSeconds(runtimeTicks / 10_000_000)
     const direct = services.config.target === 'vercel'
-    const browserPlayable = isBrowserPlayable(source)
+    // An audio track in the app's language that the browser wouldn't play by default: Jellyfin delivers it (D62).
+    const locale = parseLocale(c.req.query('lang'))
+    const track = locale ? audioTrackFor(source, locale) : null
+    const audioStreamIndex = track && !track.isDefault ? track.index : undefined
+    const videoPlayable = isBrowserPlayable(source)
+    const browserPlayable = videoPlayable && audioStreamIndex === undefined
     if (!browserPlayable && source.SupportsTranscoding === false)
       return c.json({ error: 'not_found' }, 404)
     const publicClient = services.client(
@@ -101,15 +129,23 @@ export function libraryRoutes(services: Services) {
         ? publicClient.videoStreamUrl(target.Id, session.token, source.Id)
         : `/api/video/${target.Id}?ms=${source.Id}`
     } else {
-      url = direct
-        ? publicClient.transcodedClipUrl(target.Id, {
-            mediaSourceId: source.Id,
-            startSeconds,
-            deviceId: session.deviceId,
-            playSessionId: randomToken(8),
-            apiKey: session.token,
-          })
-        : `/api/clip-stream/${target.Id}?ms=${source.Id}&start=${startSeconds}`
+      const copyVideo = videoPlayable && audioStreamIndex !== undefined
+      if (direct) {
+        url = publicClient.transcodedClipUrl(target.Id, {
+          mediaSourceId: source.Id,
+          startSeconds,
+          deviceId: session.deviceId,
+          playSessionId: randomToken(8),
+          apiKey: session.token,
+          audioStreamIndex,
+          copyVideo,
+        })
+      } else {
+        const query = new URLSearchParams({ ms: source.Id, start: String(startSeconds) })
+        if (audioStreamIndex !== undefined) query.set('audio', String(audioStreamIndex))
+        if (copyVideo) query.set('copy', '1')
+        url = `/api/clip-stream/${target.Id}?${query}`
+      }
     }
     return c.json<ClipInfo>({
       url,
