@@ -6,6 +6,9 @@ import {
   type BaseItemDtoQueryResult,
   type DisplayPreferencesDto,
   LIBRARY_FIELDS,
+  type PlaybackInfoDto,
+  type PlaybackInfoResponse,
+  type PlaybackProgressInfo,
   type PublicSystemInfo,
   type QuickConnectResult,
   type UserDto,
@@ -181,6 +184,63 @@ export class JellyfinClient {
     return result.Items[0] ?? null
   }
 
+  /** The episode to watch next (an in-progress one first). Empty when the series is finished. */
+  async nextUp(userId: string, seriesId: string): Promise<BaseItemDto | null> {
+    const params = new URLSearchParams({
+      userId,
+      seriesId,
+      limit: '1',
+      enableResumable: 'true',
+      enableUserData: 'true',
+    })
+    const result = await this.#json<BaseItemDtoQueryResult>(`/Shows/NextUp?${params}`)
+    return result.Items[0] ?? null
+  }
+
+  /** The episode after `episodeId` in the series' order (seasons, then episodes), or null at the end. */
+  async episodeAfter(
+    userId: string,
+    seriesId: string,
+    episodeId: string,
+  ): Promise<BaseItemDto | null> {
+    const params = new URLSearchParams({
+      userId,
+      startItemId: episodeId,
+      isMissing: 'false',
+      limit: '2',
+      enableUserData: 'true',
+    })
+    const result = await this.#json<BaseItemDtoQueryResult>(
+      `/Shows/${encodeURIComponent(seriesId)}/Episodes?${params}`,
+    )
+    const [first, second] = result.Items
+    return first?.Id === episodeId ? (second ?? null) : null
+  }
+
+  // ---- in-app playback (D51–D53) --------------------------------------------------------------------
+
+  playbackInfo(itemId: string, body: PlaybackInfoDto): Promise<PlaybackInfoResponse> {
+    return this.#json(
+      `/Items/${encodeURIComponent(itemId)}/PlaybackInfo?${new URLSearchParams({ userId: body.UserId })}`,
+      { method: 'POST', body },
+    )
+  }
+
+  async reportPlayback(
+    event: 'start' | 'progress' | 'stopped',
+    info: PlaybackProgressInfo,
+  ): Promise<void> {
+    const path = { start: '', progress: '/Progress', stopped: '/Stopped' }[event]
+    await this.#request(`/Sessions/Playing${path}`, { method: 'POST', body: info })
+  }
+
+  async setPlayed(userId: string, itemId: string, played: boolean): Promise<void> {
+    await this.#request(
+      `/UserPlayedItems/${encodeURIComponent(itemId)}?${new URLSearchParams({ userId })}`,
+      { method: played ? 'POST' : 'DELETE' },
+    )
+  }
+
   // ---- per-client preferences (our feedback store, ADR-001) --------------------------------------
 
   getPreferences(userId: string, id: string, client: string): Promise<DisplayPreferencesDto> {
@@ -258,6 +318,11 @@ export class JellyfinClient {
     })
     if (options.apiKey) params.set('ApiKey', options.apiKey)
     return `${this.baseUrl}/Videos/${encodeURIComponent(itemId)}/stream.mp4?${params}`
+  }
+
+  /** A text subtitle converted to WebVTT by the server (it converts SRT/ASS/embedded text tracks on the fly). */
+  subtitlePath(itemId: string, mediaSourceId: string, index: number): string {
+    return `/Videos/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/Subtitles/${index}/0/Stream.vtt`
   }
 
   /** Raw authenticated request, for streaming proxies. The caller owns the response body. */

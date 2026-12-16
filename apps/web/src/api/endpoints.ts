@@ -4,6 +4,10 @@ import type {
   ClipInfo,
   ItemDetail,
   LibraryPage,
+  PlaybackReport,
+  PlaybackRequest,
+  PlaybackSession,
+  PlayTarget,
   QuickConnectPoll,
   QuickConnectStart,
   ServerProbe,
@@ -81,6 +85,36 @@ export const Api = {
 
   clip: (id: string, signal?: AbortSignal) =>
     apiFetch<ClipInfo>(`/api/items/${encodeURIComponent(id)}/clip`, { signal }),
+
+  playTarget: (id: string, signal?: AbortSignal) =>
+    apiFetch<PlayTarget>(`/api/play/${encodeURIComponent(id)}`, { signal }),
+
+  nextTarget: (id: string, signal?: AbortSignal) =>
+    apiFetch<PlayTarget>(`/api/play/${encodeURIComponent(id)}/next`, { signal }),
+
+  playbackSession: (id: string, request: PlaybackRequest, signal?: AbortSignal) =>
+    apiFetch<PlaybackSession>(`/api/play/${encodeURIComponent(id)}/session`, {
+      method: 'POST',
+      body: request,
+      signal,
+    }),
+
+  reportPlayback: (
+    event: 'start' | 'progress' | 'stopped',
+    report: PlaybackReport,
+    options: { keepalive?: boolean } = {},
+  ) =>
+    apiFetch<void>(`/api/playback/${event}`, {
+      method: 'POST',
+      body: report,
+      keepalive: options.keepalive,
+    }),
+
+  setPlayed: (id: string, value: boolean) =>
+    apiFetch<void>(`/api/items/${encodeURIComponent(id)}/played`, {
+      method: 'PUT',
+      body: { value },
+    }),
 
   prefs: (signal?: AbortSignal) => apiFetch<AppPrefs>('/api/prefs', { signal }),
 

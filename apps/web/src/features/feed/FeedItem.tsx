@@ -1,15 +1,5 @@
 import type { LibraryItem, Recommendation } from '@wtw/core'
-import {
-  Chip,
-  Colors,
-  Icon,
-  IconButton,
-  LinkButton,
-  Media,
-  Metrics,
-  ProgressBar,
-  Typography,
-} from '@wtw/ui'
+import { Chip, Colors, Icon, IconButton, Media, Metrics, ProgressBar, Typography } from '@wtw/ui'
 import { memo, useState } from 'react'
 import styled from 'styled-components'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
@@ -18,6 +8,7 @@ import { useArtwork } from '../library/artwork.ts'
 import { useSound } from '../player/SoundContext.tsx'
 import { type TeaserKind, TrailerPlayer } from '../player/TrailerPlayer.tsx'
 import { metaParts, reasonText } from '../recommendations/format.ts'
+import { PlayButton } from '../watch/PlayButton.tsx'
 
 interface FeedItemProps {
   item: LibraryItem
@@ -97,15 +88,7 @@ export const FeedItem = memo(function FeedItem(props: FeedItemProps) {
         )}
         {item.overview && <Overview>{item.overview}</Overview>}
         <Actions>
-          <LinkButton
-            href={artwork.playUrl(item)}
-            target="_blank"
-            rel="noopener noreferrer"
-            icon="play"
-            size="lg"
-          >
-            {t('feed.play')}
-          </LinkButton>
+          <PlayButton item={item} size="lg" />
           <IconButton
             icon="eyeOff"
             label={t('feed.notInterested')}

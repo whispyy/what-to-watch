@@ -40,6 +40,12 @@ describe('serviceWorkerPlugin', () => {
     expect(sw.source).not.toContain('__VERSION__')
   })
 
+  it('leaves the streaming engine out: it is useless offline and Apple devices never load it', () => {
+    const sw = build(['assets/index-abc.js', 'assets/PlayerScreen-x.js', 'assets/hls-y.js'])
+    expect(sw.source).toContain('/assets/PlayerScreen-x.js')
+    expect(sw.source).not.toContain('/assets/hls-y.js')
+  })
+
   it('changes the cache version whenever the assets change (fresh shell on every deploy)', () => {
     const version = (files: string[]) => /const VERSION = "(\w+)"/.exec(build(files).source)?.[1]
     expect(version(['assets/a-1.js'])).toBe(version(['assets/a-1.js']))

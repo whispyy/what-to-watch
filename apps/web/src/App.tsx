@@ -16,6 +16,11 @@ import { I18nProvider, useI18n } from './i18n/I18nProvider.tsx'
 import type { MessageKey } from './i18n/types.ts'
 import { matchPath, navigate, usePathname } from './router/router.tsx'
 
+// The player (and hls.js behind it) loads only when someone presses Play.
+const PlayerScreen = lazy(() =>
+  import('./features/watch/PlayerScreen.tsx').then((m) => ({ default: m.PlayerScreen })),
+)
+
 // Dev-only: the import is dropped from production bundles because the branch is statically false.
 const Playground = import.meta.env.DEV
   ? lazy(() => import('./playground/Playground.tsx').then((m) => ({ default: m.Playground })))
@@ -102,6 +107,22 @@ function MainLayout() {
   const [lastTab, setLastTab] = useState<TabId>('forYou')
   if (tab && tab.id !== lastTab) setLastTab(tab.id)
   const titleMatch = matchPath('/title/:id', pathname)
+  const watchMatch = matchPath('/watch/:id', pathname)
+
+  // Full-screen player: no tab bar.
+  if (watchMatch?.id) {
+    return (
+      <Suspense
+        fallback={
+          <FullScreen>
+            <Spinner label={t('common.loading')} />
+          </FullScreen>
+        }
+      >
+        <PlayerScreen key={watchMatch.id} id={watchMatch.id} />
+      </Suspense>
+    )
+  }
 
   let screen: React.JSX.Element
   if (titleMatch?.id) screen = <TitleScreen key={titleMatch.id} id={titleMatch.id} />

@@ -91,6 +91,8 @@ const ERROR_KEYS: Partial<Record<ApiErrorCode | 'network', MessageKey>> = {
   server_https_required: 'errors.server_https_required',
   server_private_network: 'errors.server_private_network',
   network: 'errors.network',
+  no_compatible_stream: 'errors.no_compatible_stream',
+  playback_not_allowed: 'errors.playback_not_allowed',
 }
 
 export function errorText(t: Translate, error: unknown): string {

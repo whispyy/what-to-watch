@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button } from './Button.tsx'
 import { Chip } from './Chip.tsx'
 import { IconButton } from './IconButton.tsx'
+import { OptionList } from './OptionList.tsx'
 import { ProgressBar } from './ProgressBar.tsx'
+import { Scrubber } from './Scrubber.tsx'
 import { Sheet } from './Sheet.tsx'
 import { Switch } from './Switch.tsx'
 import { TabBar } from './TabBar.tsx'
@@ -193,5 +195,81 @@ describe('Switch', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(toggle)
     expect(onChange).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('Scrubber', () => {
+  const props = {
+    max: 600,
+    label: 'Seek',
+    valueText: (v: number) => `${Math.round(v)} s`,
+  }
+
+  it('is an accessible slider that seeks with the keyboard', () => {
+    const onCommit = vi.fn()
+    render(<Scrubber {...props} value={100} onCommit={onCommit} />)
+    const slider = screen.getByRole('slider', { name: 'Seek' })
+    expect(slider.getAttribute('aria-valuenow')).toBe('100')
+    expect(slider.getAttribute('aria-valuetext')).toBe('100 s')
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(onCommit).toHaveBeenLastCalledWith(110)
+    // Builds on the position just requested (110), not the one the media still reports (100).
+    fireEvent.keyDown(slider, { key: 'PageDown' })
+    expect(onCommit).toHaveBeenLastCalledWith(50)
+    fireEvent.keyDown(slider, { key: 'End' })
+    expect(onCommit).toHaveBeenLastCalledWith(600)
+  })
+
+  it('previews while dragging and commits once, on release', () => {
+    const onCommit = vi.fn()
+    const onScrub = vi.fn()
+    render(<Scrubber {...props} value={0} onScrub={onScrub} onCommit={onCommit} />)
+    const slider = screen.getByRole('slider')
+    slider.getBoundingClientRect = () => ({
+      left: 0,
+      width: 200,
+      top: 0,
+      height: 44,
+      right: 200,
+      bottom: 44,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    fireEvent.pointerDown(slider, { button: 0, clientX: 50, pointerId: 1 })
+    fireEvent.pointerMove(slider, { clientX: 100, pointerId: 1 })
+    expect(onScrub).toHaveBeenLastCalledWith(300)
+    expect(onCommit).not.toHaveBeenCalled()
+    expect(slider.getAttribute('aria-valuenow')).toBe('300')
+    fireEvent.pointerUp(slider, { clientX: 100, pointerId: 1 })
+    expect(onCommit).toHaveBeenCalledOnce()
+    expect(onCommit).toHaveBeenCalledWith(300)
+  })
+
+  it('is inert while the duration is unknown', () => {
+    const onCommit = vi.fn()
+    render(<Scrubber {...props} max={0} value={0} onCommit={onCommit} />)
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' })
+    expect(onCommit).not.toHaveBeenCalled()
+  })
+})
+
+describe('OptionList', () => {
+  it('is a radio group that reports the chosen value', () => {
+    const onChange = vi.fn()
+    render(
+      <OptionList
+        label="Subtitles"
+        value="off"
+        onChange={onChange}
+        options={[
+          { value: 'off', label: 'Off' },
+          { value: '3', label: 'English', description: 'SRT' },
+        ]}
+      />,
+    )
+    expect(screen.getByRole('radio', { name: 'Off' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: /English/ }))
+    expect(onChange).toHaveBeenCalledWith('3')
   })
 })

@@ -73,6 +73,60 @@ const PATHS = {
       stroke="none"
     />
   ),
+  replay10: (
+    <>
+      <path d="M12 5a7 7 0 1 1-6.06 3.5" />
+      <path d="M14.5 2.5L12 5l2.5 2.5" />
+      <text
+        x="12"
+        y="14.6"
+        textAnchor="middle"
+        fontSize="6.5"
+        fontWeight="700"
+        fill="currentColor"
+        stroke="none"
+      >
+        10
+      </text>
+    </>
+  ),
+  forward30: (
+    <>
+      <path d="M12 5a7 7 0 1 0 6.06 3.5" />
+      <path d="M9.5 2.5L12 5 9.5 7.5" />
+      <text
+        x="12"
+        y="14.6"
+        textAnchor="middle"
+        fontSize="6.5"
+        fontWeight="700"
+        fill="currentColor"
+        stroke="none"
+      >
+        30
+      </text>
+    </>
+  ),
+  captions: (
+    <>
+      <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+      <path d="M10.5 10.3a2.1 2.1 0 1 0 0 3.4M16.5 10.3a2.1 2.1 0 1 0 0 3.4" />
+    </>
+  ),
+  fullscreen: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  fullscreenExit: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
+  skipNext: (
+    <>
+      <path d="M6 5.5v13l9-6.5z" fill="currentColor" stroke="none" />
+      <path d="M18 5v14" />
+    </>
+  ),
+  restart: (
+    <>
+      <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" />
+      <path d="M4.5 4v4h4" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof PATHS

@@ -68,6 +68,17 @@ export interface MediaStream {
   Height?: number | null
   IsDefault?: boolean
   Index?: number
+  Language?: string | null
+  Title?: string | null
+  /** Server-made label, e.g. "English - AAC - 5.1 - Default". */
+  DisplayTitle?: string | null
+  IsForced?: boolean
+  IsExternal?: boolean
+  IsTextSubtitleStream?: boolean
+  /** How a subtitle reaches the client for this playback (PlaybackInfo responses only). */
+  DeliveryMethod?: 'Encode' | 'Embed' | 'External' | 'Hls' | 'Drop' | string | null
+  DeliveryUrl?: string | null
+  Channels?: number | null
 }
 
 export interface MediaSourceInfo {
@@ -81,6 +92,108 @@ export interface MediaSourceInfo {
   SupportsDirectStream?: boolean
   SupportsTranscoding?: boolean
   MediaStreams?: MediaStream[] | null
+  Name?: string | null
+  ETag?: string | null
+  Bitrate?: number | null
+  /** Set by PlaybackInfo when the server decided to transcode or remux. Relative to the server URL. */
+  TranscodingUrl?: string | null
+  TranscodingSubProtocol?: 'http' | 'hls' | string | null
+  DefaultAudioStreamIndex?: number | null
+  DefaultSubtitleStreamIndex?: number | null
+}
+
+/** `POST /Items/{id}/PlaybackInfo` response. */
+export interface PlaybackInfoResponse {
+  MediaSources: MediaSourceInfo[]
+  PlaySessionId?: string | null
+  /** `NotAllowed`, `NoCompatibleStream` or `RateLimitExceeded`. */
+  ErrorCode?: string | null
+}
+
+export interface ProfileCondition {
+  Condition: 'Equals' | 'NotEquals' | 'LessThanEqual' | 'GreaterThanEqual' | 'EqualsAny'
+  Property: string
+  Value: string
+  IsRequired: boolean
+}
+
+export interface DirectPlayProfile {
+  Type: 'Video' | 'Audio'
+  Container: string
+  VideoCodec?: string
+  AudioCodec?: string
+}
+
+export interface TranscodingProfile {
+  Type: 'Video' | 'Audio'
+  Container: string
+  Protocol: 'hls' | 'http'
+  Context: 'Streaming' | 'Static'
+  VideoCodec?: string
+  AudioCodec?: string
+  MaxAudioChannels?: string
+  MinSegments?: number
+  BreakOnNonKeyFrames?: boolean
+  EnableSubtitlesInManifest?: boolean
+  CopyTimestamps?: boolean
+}
+
+export interface CodecProfile {
+  Type: 'Video' | 'VideoAudio' | 'Audio'
+  Codec?: string
+  Conditions: ProfileCondition[]
+}
+
+export interface SubtitleProfile {
+  Format: string
+  Method: 'Encode' | 'Embed' | 'External' | 'Hls' | 'Drop'
+}
+
+/** What the client can play. Mandatory in practice since 10.9 removed server-side profiles (Jellyfin API research §6.3). */
+export interface DeviceProfile {
+  Name: string
+  MaxStreamingBitrate: number
+  MaxStaticBitrate: number
+  MusicStreamingTranscodingBitrate: number
+  DirectPlayProfiles: DirectPlayProfile[]
+  TranscodingProfiles: TranscodingProfile[]
+  ContainerProfiles: never[]
+  CodecProfiles: CodecProfile[]
+  SubtitleProfiles: SubtitleProfile[]
+}
+
+export interface PlaybackInfoDto {
+  UserId: string
+  MaxStreamingBitrate: number
+  MediaSourceId?: string
+  AudioStreamIndex?: number
+  SubtitleStreamIndex?: number
+  DeviceProfile: DeviceProfile
+  EnableDirectPlay: boolean
+  EnableDirectStream: boolean
+  EnableTranscoding: boolean
+  AllowVideoStreamCopy: boolean
+  AllowAudioStreamCopy: boolean
+  AutoOpenLiveStream: boolean
+}
+
+export type PlayMethod = 'DirectPlay' | 'DirectStream' | 'Transcode'
+
+/** Body of `/Sessions/Playing`, `/Progress` and `/Stopped` (fields common to the three DTOs). */
+export interface PlaybackProgressInfo {
+  ItemId: string
+  MediaSourceId: string
+  PlaySessionId: string
+  PlayMethod: PlayMethod
+  /** Always sent: a Stopped report without it marks the item played (Jellyfin API research §7.1). */
+  PositionTicks: number
+  IsPaused?: boolean
+  IsMuted?: boolean
+  CanSeek?: boolean
+  AudioStreamIndex?: number
+  SubtitleStreamIndex?: number
+  EventName?: string
+  Failed?: boolean
 }
 
 export type BaseItemKind =
@@ -124,6 +237,10 @@ export interface BaseItemDto {
   Status?: string | null
   MediaSources?: MediaSourceInfo[] | null
   SeriesId?: string | null
+  SeriesName?: string | null
+  SeriesPrimaryImageTag?: string | null
+  ParentBackdropItemId?: string | null
+  ParentBackdropImageTags?: string[] | null
   ParentIndexNumber?: number | null
   IndexNumber?: number | null
 }

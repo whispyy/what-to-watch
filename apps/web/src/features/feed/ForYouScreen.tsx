@@ -13,6 +13,9 @@ import { FeedItem } from './FeedItem.tsx'
  * only that one plays. The order is frozen for the session: refreshes only drop watched/hidden titles and append
  * new ones, so nothing reshuffles under the user's thumb.
  */
+/** Where the feed was, so coming back from the player or a title page lands on the same card. */
+let lastPosition: { itemId: string; index: number } | null = null
+
 export function ForYouScreen() {
   const { t } = useI18n()
   const { output, itemsById, isLoading, error, refetch } = useRecommendations()
@@ -21,6 +24,24 @@ export function ForYouScreen() {
   const [activeIndex, setActiveIndex] = useState(0)
   const [hidden, setHidden] = useState<LibraryItem | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const restored = useRef(false)
+
+  useEffect(() => {
+    const list = listRef.current
+    if (restored.current || !list || feed.length === 0) return
+    restored.current = true
+    if (!lastPosition) return
+    // The title may have left the feed (just watched): then the card that took its place.
+    const found = feed.findIndex((rec) => rec.itemId === lastPosition?.itemId)
+    const index = found >= 0 ? found : Math.min(lastPosition.index, feed.length - 1)
+    list.querySelector<HTMLElement>(`[data-index="${index}"]`)?.scrollIntoView?.({ block: 'start' })
+    setActiveIndex(index)
+  }, [feed])
+
+  useEffect(() => {
+    const itemId = feed[activeIndex]?.itemId
+    if (itemId && restored.current) lastPosition = { itemId, index: activeIndex }
+  }, [feed, activeIndex])
 
   useEffect(() => {
     const list = listRef.current

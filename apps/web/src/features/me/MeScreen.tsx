@@ -1,12 +1,22 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Button, Chip, Colors, Metrics, Radii, Switch, Typography } from '@wtw/ui'
+import { Button, Chip, Colors, Metrics, Radii, SegmentedControl, Switch, Typography } from '@wtw/ui'
 import styled from 'styled-components'
 import { Api } from '../../api/endpoints.ts'
 import { queryKeys } from '../../api/queries.ts'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { LOCALES } from '../../i18n/types.ts'
 import { idbDelete } from '../../lib/idb.ts'
-import { setYoutubeAuto, useYoutubeAuto } from '../player/playbackPrefs.ts'
+import {
+  type PlayDestination,
+  QUALITY_OPTIONS,
+  type QualityCap,
+  setPlayIn,
+  setQualityCap,
+  setYoutubeAuto,
+  usePlayIn,
+  useQualityCap,
+  useYoutubeAuto,
+} from '../player/playbackPrefs.ts'
 import { useInstallOption } from '../pwa/install.ts'
 import { useSession } from '../session/SessionContext.tsx'
 import { RecommendationCheck } from './RecommendationCheck.tsx'
@@ -17,6 +27,8 @@ export function MeScreen() {
   const queryClient = useQueryClient()
   const install = useInstallOption()
   const youtubeAuto = useYoutubeAuto()
+  const playIn = usePlayIn()
+  const quality = useQualityCap()
 
   const signOut = useMutation({
     mutationFn: Api.logout,
@@ -85,6 +97,39 @@ export function MeScreen() {
       <Section aria-labelledby="me-check">
         <SectionTitle id="me-check">{t('me.checkTitle')}</SectionTitle>
         <RecommendationCheck />
+      </Section>
+
+      <Section aria-labelledby="me-playback">
+        <SectionTitle id="me-playback">{t('me.playback')}</SectionTitle>
+        <Card>
+          <Setting>
+            <SettingLabel>{t('me.playIn')}</SettingLabel>
+            <SegmentedControl<PlayDestination>
+              label={t('me.playIn')}
+              value={playIn}
+              onChange={setPlayIn}
+              segments={[
+                { value: 'app', label: t('me.playInApp') },
+                { value: 'jellyfin', label: t('me.playInJellyfin') },
+              ]}
+            />
+          </Setting>
+          {playIn === 'app' && (
+            <Setting>
+              <SettingLabel>{t('me.quality')}</SettingLabel>
+              <SegmentedControl
+                label={t('me.quality')}
+                value={String(quality)}
+                onChange={(value) => setQualityCap(Number(value) as QualityCap)}
+                segments={QUALITY_OPTIONS.map((bitrate) => ({
+                  value: String(bitrate),
+                  label: bitrate === 0 ? t('me.qualityAuto') : `${bitrate / 1_000_000} Mb/s`,
+                }))}
+              />
+              <Muted>{t('me.qualityHint')}</Muted>
+            </Setting>
+          )}
+        </Card>
       </Section>
 
       <Section aria-labelledby="me-privacy">
@@ -159,6 +204,16 @@ const SectionTitle = styled.h2`
 const Muted = styled.p`
   color: ${Colors.text.secondary};
   font-size: ${Typography.size.footnote};
+`
+
+const Setting = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${Metrics.space.sm};
+`
+
+const SettingLabel = styled.p`
+  font-weight: ${Typography.weight.medium};
 `
 
 const Row = styled.div`

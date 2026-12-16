@@ -1,79 +1,9 @@
-import { type ClipInfo, clipStartSeconds, type DeploymentTarget, type LibraryItem } from '@wtw/core'
-import {
-  createMockJellyfin,
-  FIXTURES,
-  firstEpisodeOf,
-  idFor,
-  MOCK_LOCAL_TRAILER_ID,
-  type MockJellyfinOptions,
-} from '@wtw/mock-jellyfin'
+import { type ClipInfo, clipStartSeconds, type LibraryItem } from '@wtw/core'
+import { FIXTURES, firstEpisodeOf, idFor, MOCK_LOCAL_TRAILER_ID } from '@wtw/mock-jellyfin'
 import { describe, expect, it } from 'vitest'
-import { createApp } from './app.ts'
-import { readConfig } from './config.ts'
+import { setup } from './test-harness.ts'
 
-/** End-to-end API tests: our Hono app in front of the mock Jellyfin, with a cookie jar standing in for the browser. */
-
-const SECRET = 'test-secret-that-is-long-enough-for-hkdf-0123456789'
-
-function setup(
-  options: {
-    env?: Record<string, string>
-    target?: DeploymentTarget
-    mock?: MockJellyfinOptions
-  } = {},
-) {
-  const mock = createMockJellyfin({ quickConnectApproveAfter: 1, ...options.mock })
-  const target = options.target ?? 'docker'
-  const env = {
-    SESSION_SECRET: SECRET,
-    JELLYFIN_URL: target === 'vercel' ? 'https://jellyfin.test' : 'http://jellyfin.test',
-    ...options.env,
-  }
-  const app = createApp(readConfig(env, target), {
-    fetch: async (input, init) =>
-      mock.request(input instanceof Request ? input : String(input), init),
-  })
-  const jar = new Map<string, string>()
-
-  async function call(
-    path: string,
-    init: {
-      method?: string
-      body?: unknown
-      headers?: Record<string, string>
-      csrf?: boolean
-    } = {},
-  ) {
-    const headers = new Headers(init.headers)
-    if (jar.size) headers.set('cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '))
-    const method = init.method ?? 'GET'
-    if (method !== 'GET' && init.csrf !== false) headers.set('x-wtw-request', '1')
-    if (init.body !== undefined) headers.set('content-type', 'application/json')
-    const res = await app.request(`http://wtw.test${path}`, {
-      method,
-      headers,
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    })
-    for (const cookie of res.headers.getSetCookie()) {
-      const [pair = ''] = cookie.split(';')
-      const [name = '', ...rest] = pair.split('=')
-      const value = rest.join('=')
-      if (!value || /Max-Age=0/i.test(cookie)) jar.delete(name)
-      else jar.set(name, value)
-    }
-    return res
-  }
-
-  const login = (username = 'alice', password = 'alice') =>
-    call('/api/auth/login', { method: 'POST', body: { username, password } })
-
-  async function library(): Promise<LibraryItem[]> {
-    const res = await call('/api/library')
-    return ((await res.json()) as { items: LibraryItem[] }).items
-  }
-
-  return { mock, call, jar, login, library }
-}
+/** End-to-end API tests: our Hono app in front of the mock Jellyfin (see test-harness.ts). */
 
 describe('auth', () => {
   it('signs in with Jellyfin credentials into an encrypted, httpOnly session cookie', async () => {
