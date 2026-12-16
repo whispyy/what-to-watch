@@ -16,7 +16,7 @@ import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { navigate } from '../../router/router.tsx'
 import { useArtwork } from '../library/artwork.ts'
 import { useSound } from '../player/SoundContext.tsx'
-import { TrailerPlayer } from '../player/TrailerPlayer.tsx'
+import { type TeaserKind, TrailerPlayer } from '../player/TrailerPlayer.tsx'
 import { metaParts, reasonText } from '../recommendations/format.ts'
 
 interface FeedItemProps {
@@ -37,6 +37,7 @@ export const FeedItem = memo(function FeedItem(props: FeedItemProps) {
   const artwork = useArtwork()
   const { muted, toggle } = useSound()
   const [progress, setProgress] = useState(0)
+  const [teaser, setTeaser] = useState<TeaserKind | null>(null)
   const backdrop = artwork.backdrop(item, 960)
 
   return (
@@ -46,6 +47,11 @@ export const FeedItem = memo(function FeedItem(props: FeedItemProps) {
         style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
       />
       <TopBar>
+        {teaser === 'clip' ? (
+          <Chip>{item.kind === 'series' ? t('feed.sceneSeries') : t('feed.sceneMovie')}</Chip>
+        ) : (
+          <span />
+        )}
         <IconButton
           icon={muted ? 'volumeOff' : 'volume'}
           label={muted ? t('feed.unmute') : t('feed.mute')}
@@ -62,6 +68,7 @@ export const FeedItem = memo(function FeedItem(props: FeedItemProps) {
             active={active}
             backdropUrl={backdrop}
             onProgress={setProgress}
+            onTeaserChange={setTeaser}
           />
         </MediaBox>
       </StageArea>
@@ -146,7 +153,9 @@ const Ambient = styled.div`
 
 const TopBar = styled.div`
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${Metrics.space.md};
   padding: calc(${Metrics.space.md} + env(safe-area-inset-top)) ${Metrics.layout.gutter} ${Metrics.space.md};
 `
 

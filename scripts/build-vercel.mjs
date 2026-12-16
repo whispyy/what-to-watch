@@ -3,6 +3,8 @@
 //   apps/server/dist  → functions/api.func/  (one Node.js function handling /api/*)
 // Run via `npm run build:vercel` (vercel.json's buildCommand). See docs/architecture/001-deployment-targets.md.
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+// Same CSP builder as the Node server (TypeScript source, loaded through Node's type stripping).
+import { buildContentSecurityPolicy } from '../packages/core/src/csp.ts'
 
 const OUT = '.vercel/output'
 const FN = `${OUT}/functions/api.func`
@@ -35,7 +37,14 @@ writeFileSync(
   )}\n`,
 )
 
+// Vercel always runs in direct media mode; the Jellyfin origin comes from the build environment (D47).
+const contentSecurityPolicy = buildContentSecurityPolicy({
+  mediaMode: 'direct',
+  jellyfinPublicUrl: process.env.JELLYFIN_PUBLIC_URL || process.env.JELLYFIN_URL || null,
+})
+
 const securityHeaders = {
+  'content-security-policy': contentSecurityPolicy,
   'referrer-policy': 'strict-origin-when-cross-origin', // not no-referrer: YouTube embeds need it
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'SAMEORIGIN',
@@ -53,6 +62,8 @@ writeFileSync(
           headers: { 'cache-control': 'public, max-age=31536000, immutable' },
           continue: true,
         },
+        // The service worker must be revalidated on every load (see apps/web/pwa/sw.js).
+        { src: '^/sw\\.js$', headers: { 'cache-control': 'no-cache' }, continue: true },
         { src: '^/api(?:/.*)?$', dest: '/api' },
         { handle: 'filesystem' },
         { src: '^/(.*)$', dest: '/index.html' }, // SPA fallback

@@ -1,17 +1,22 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Button, Chip, Colors, Metrics, Radii, Typography } from '@wtw/ui'
+import { Button, Chip, Colors, Metrics, Radii, Switch, Typography } from '@wtw/ui'
 import styled from 'styled-components'
 import { Api } from '../../api/endpoints.ts'
 import { queryKeys } from '../../api/queries.ts'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { LOCALES } from '../../i18n/types.ts'
 import { idbDelete } from '../../lib/idb.ts'
+import { setYoutubeAuto, useYoutubeAuto } from '../player/playbackPrefs.ts'
+import { useInstallOption } from '../pwa/install.ts'
 import { useSession } from '../session/SessionContext.tsx'
+import { RecommendationCheck } from './RecommendationCheck.tsx'
 
 export function MeScreen() {
   const { t, locale, setLocale } = useI18n()
   const { session, config } = useSession()
   const queryClient = useQueryClient()
+  const install = useInstallOption()
+  const youtubeAuto = useYoutubeAuto()
 
   const signOut = useMutation({
     mutationFn: Api.logout,
@@ -52,6 +57,20 @@ export function MeScreen() {
         </Button>
       </Card>
 
+      {(install.kind === 'prompt' || install.kind === 'ios') && (
+        <Section aria-labelledby="me-install">
+          <SectionTitle id="me-install">{t('me.installTitle')}</SectionTitle>
+          <Card>
+            <Muted>{install.kind === 'ios' ? t('me.installIos') : t('me.installHint')}</Muted>
+            {install.kind === 'prompt' && (
+              <Button icon="plus" fullWidth onClick={() => void install.install()}>
+                {t('me.installButton')}
+              </Button>
+            )}
+          </Card>
+        </Section>
+      )}
+
       <Section aria-labelledby="me-language">
         <SectionTitle id="me-language">{t('me.language')}</SectionTitle>
         <Row>
@@ -61,6 +80,23 @@ export function MeScreen() {
             </Chip>
           ))}
         </Row>
+      </Section>
+
+      <Section aria-labelledby="me-check">
+        <SectionTitle id="me-check">{t('me.checkTitle')}</SectionTitle>
+        <RecommendationCheck />
+      </Section>
+
+      <Section aria-labelledby="me-privacy">
+        <SectionTitle id="me-privacy">{t('me.privacy')}</SectionTitle>
+        <Card>
+          <Switch
+            checked={youtubeAuto}
+            onChange={setYoutubeAuto}
+            label={t('me.youtubeAuto')}
+            description={t('me.youtubeAutoHint')}
+          />
+        </Card>
       </Section>
 
       <Section aria-labelledby="me-deployment">
@@ -118,6 +154,11 @@ const SectionTitle = styled.h2`
   font-weight: ${Typography.weight.semibold};
   letter-spacing: ${Typography.tracking.wide};
   text-transform: uppercase;
+`
+
+const Muted = styled.p`
+  color: ${Colors.text.secondary};
+  font-size: ${Typography.size.footnote};
 `
 
 const Row = styled.div`

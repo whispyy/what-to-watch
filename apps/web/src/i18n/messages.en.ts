@@ -64,6 +64,9 @@ export const en = {
     unmute: 'Unmute',
     details: 'Details',
     tapToPlay: 'Play trailer',
+    sceneMovie: 'Scene from the film',
+    playYoutube: 'Play trailer (YouTube)',
+    sceneSeries: 'Scene from episode 1',
     emptyTitle: 'Nothing left to suggest',
     emptyDescription:
       'You’ve watched or hidden everything in your library. Add more titles in Jellyfin.',
@@ -89,6 +92,7 @@ export const en = {
   },
   title: {
     trailer: 'Trailer',
+    previewScene: 'Preview a scene',
     cast: 'Cast',
     directedBy: 'Directed by',
     writtenBy: 'Written by',
@@ -120,6 +124,22 @@ export const en = {
     mediaDirect: 'Directly from Jellyfin',
     version: 'Version',
     playground: 'Open the UI kit playground',
+    checkTitle: 'Recommendation check',
+    checkIntro:
+      'Replays your recent watches: would we have picked them the day before? Runs on this device only.',
+    checkRun: 'Run the check',
+    checkRunning: 'Checking…',
+    checkResult: '{hits} of your last {cases} watches were in our top {k}.',
+    checkBaselines: 'Random picks: about {random}. Highest rated first: {quality}.',
+    checkEmpty: 'Finish watching a few titles first, then try again.',
+    privacy: 'Privacy',
+    youtubeAuto: 'Load YouTube trailers automatically',
+    youtubeAutoHint:
+      'When off, YouTube is only contacted after you tap play. Applies to this device.',
+    installTitle: 'Install the app',
+    installButton: 'Install What to Watch',
+    installIos: 'On iPhone or iPad: tap Share, then “Add to Home Screen”.',
+    installHint: 'Opens full screen from your home screen, like a regular app.',
   },
   language: { en: 'English', fr: 'Français' },
 } as const

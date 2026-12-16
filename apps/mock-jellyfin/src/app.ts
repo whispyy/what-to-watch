@@ -1,7 +1,16 @@
 import { randomBytes } from 'node:crypto'
 import type { AuthenticationResult, BaseItemDto, DisplayPreferencesDto } from '@wtw/core'
 import { type Context, Hono } from 'hono'
-import { buildItems, findFixture, idFor, personName, SERVER_ID, USERS } from './fixtures.ts'
+import {
+  buildItems,
+  findFixture,
+  firstEpisodeOf,
+  idFor,
+  isPlayableId,
+  personName,
+  SERVER_ID,
+  USERS,
+} from './fixtures.ts'
 import { backdropSvg, personSvg, posterSvg } from './svg.ts'
 
 /**
@@ -16,6 +25,8 @@ export interface MockJellyfinOptions {
   quickConnectApproveAfter?: number
   /** Reported server version (to test the minimum-version check). */
   version?: string
+  /** Bytes served for every video stream. Defaults to 4 KB of fake data (players will fail and fall back). */
+  videoBytes?: Uint8Array<ArrayBuffer>
 }
 
 const LOCKOUT_AFTER = 3
@@ -31,6 +42,8 @@ export function createMockJellyfin(options: MockJellyfinOptions = {}) {
   const failures = new Map<string, number>()
   const prefs = new Map<string, DisplayPreferencesDto>()
   const quickConnect = new Map<string, { code: string; polls: number; approved: boolean }>()
+  const transcodeRequests: string[] = []
+  const video = options.videoBytes ?? FAKE_VIDEO
 
   const app = new Hono()
 
@@ -156,8 +169,11 @@ export function createMockJellyfin(options: MockJellyfinOptions = {}) {
   app.get('/Items', (c) => {
     const user = requireUser(c)
     if (user instanceof Response) return user
+    const ids = c.req.query('ids')?.split(',')
     const types = (c.req.query('includeItemTypes') ?? 'Movie,Series').split(',')
-    const all = userItems(user.name).filter((item) => types.includes(item.Type as string))
+    const all = userItems(user.name).filter((item) =>
+      ids ? ids.includes(item.Id) : types.includes(item.Type as string),
+    )
     const start = Number(c.req.query('startIndex') ?? 0)
     const limit = Number(c.req.query('limit') ?? all.length)
     return c.json({
@@ -203,26 +219,53 @@ export function createMockJellyfin(options: MockJellyfinOptions = {}) {
     })
   })
 
+  app.get('/Shows/:id/Episodes', (c) => {
+    const user = requireUser(c)
+    if (user instanceof Response) return user
+    const fixture = findFixture(c.req.param('id'))
+    if (fixture?.type !== 'Series') return c.text('Not found', 404)
+    const items = c.req.query('season') === '1' ? [firstEpisodeOf(fixture)] : []
+    return c.json({ Items: items, TotalRecordCount: items.length, StartIndex: 0 })
+  })
+
+  // Static streams (trailers, direct-play clips) with Range support, like Jellyfin.
   app.get('/Videos/:id/stream', (c) => {
     const user = requireUser(c)
     if (user instanceof Response) return user
-    if (c.req.param('id') !== LOCAL_TRAILER_ID) return c.text('Not found', 404)
+    const id = c.req.param('id')
+    if (id !== LOCAL_TRAILER_ID && !isPlayableId(id)) return c.text('Not found', 404)
     const range = /^bytes=(\d+)-(\d*)$/.exec(c.req.header('Range') ?? '')
     if (!range) {
-      return c.body(FAKE_VIDEO, 200, {
+      return c.body(video, 200, {
         'Content-Type': 'video/mp4',
         'Accept-Ranges': 'bytes',
-        'Content-Length': String(FAKE_VIDEO.length),
+        'Content-Length': String(video.length),
       })
     }
     const start = Number(range[1])
-    const end = range[2] ? Math.min(Number(range[2]), FAKE_VIDEO.length - 1) : FAKE_VIDEO.length - 1
-    return c.body(FAKE_VIDEO.slice(start, end + 1), 206, {
+    const end = range[2] ? Math.min(Number(range[2]), video.length - 1) : video.length - 1
+    return c.body(video.slice(start, end + 1), 206, {
       'Content-Type': 'video/mp4',
       'Accept-Ranges': 'bytes',
-      'Content-Range': `bytes ${start}-${end}/${FAKE_VIDEO.length}`,
+      'Content-Range': `bytes ${start}-${end}/${video.length}`,
       'Content-Length': String(end - start + 1),
     })
+  })
+
+  // "Transcoded" progressive MP4: the mock just checks the request shape and returns the same bytes.
+  app.get('/Videos/:id/stream.mp4', (c) => {
+    const user = requireUser(c)
+    if (user instanceof Response) return user
+    if (!isPlayableId(c.req.param('id'))) return c.text('Not found', 404)
+    if (
+      c.req.query('static') !== 'false' ||
+      !c.req.query('startTimeTicks') ||
+      !c.req.query('mediaSourceId')
+    ) {
+      return c.text('Bad transcode request', 400)
+    }
+    transcodeRequests.push(c.req.url)
+    return c.body(video, 200, { 'Content-Type': 'video/mp4' })
   })
 
   app.get('/DisplayPreferences/:id', (c) => {
@@ -268,8 +311,10 @@ export function createMockJellyfin(options: MockJellyfinOptions = {}) {
     activeTokens: () => tokens.size,
     /** Test helper: simulates an admin revoking every session (e.g. password change). */
     revokeAllTokens: () => tokens.clear(),
+    /** Test helper: URLs of the transcode requests received. */
+    transcodeRequests: () => [...transcodeRequests],
   })
 }
 
-export { SERVER_ID, USERS } from './fixtures.ts'
+export { FIXTURES, firstEpisodeOf, idFor, SERVER_ID, USERS } from './fixtures.ts'
 export const MOCK_LOCAL_TRAILER_ID = LOCAL_TRAILER_ID

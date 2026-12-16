@@ -59,6 +59,30 @@ export interface MediaUrl {
   Name?: string | null
 }
 
+export interface MediaStream {
+  Type?: 'Video' | 'Audio' | 'Subtitle' | 'EmbeddedImage' | string
+  Codec?: string | null
+  BitDepth?: number | null
+  VideoRange?: 'SDR' | 'HDR' | 'Unknown' | string
+  Width?: number | null
+  Height?: number | null
+  IsDefault?: boolean
+  Index?: number
+}
+
+export interface MediaSourceInfo {
+  Id?: string | null
+  /** Comma-separated for some formats, e.g. "mov,mp4,m4a,3gp,3g2,mj2". */
+  Container?: string | null
+  Protocol?: 'File' | 'Http' | string
+  IsRemote?: boolean
+  RunTimeTicks?: number | null
+  SupportsDirectPlay?: boolean
+  SupportsDirectStream?: boolean
+  SupportsTranscoding?: boolean
+  MediaStreams?: MediaStream[] | null
+}
+
 export type BaseItemKind =
   | 'Movie'
   | 'Series'
@@ -98,6 +122,10 @@ export interface BaseItemDto {
   RecursiveItemCount?: number | null
   ChildCount?: number | null
   Status?: string | null
+  MediaSources?: MediaSourceInfo[] | null
+  SeriesId?: string | null
+  ParentIndexNumber?: number | null
+  IndexNumber?: number | null
 }
 
 export interface BaseItemDtoQueryResult {

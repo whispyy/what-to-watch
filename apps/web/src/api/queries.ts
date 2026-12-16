@@ -9,6 +9,7 @@ export const queryKeys = {
   library: (userId: string) => ['library', userId] as const,
   item: (id: string) => ['item', id] as const,
   localTrailer: (id: string) => ['local-trailer', id] as const,
+  clip: (id: string) => ['clip', id] as const,
   prefs: (userId: string) => ['prefs', userId] as const,
 }
 
@@ -33,6 +34,13 @@ export const Queries = {
     queryOptions({
       queryKey: queryKeys.localTrailer(id),
       queryFn: ({ signal }) => Api.localTrailer(id, signal),
+      staleTime: 30 * 60_000,
+      retry: false,
+    }),
+  clip: (id: string) =>
+    queryOptions({
+      queryKey: queryKeys.clip(id),
+      queryFn: ({ signal }) => Api.clip(id, signal),
       staleTime: 30 * 60_000,
       retry: false,
     }),

@@ -4,9 +4,13 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
 import { isAuthError } from './api/client.ts'
 import { queryKeys } from './api/queries.ts'
+import { captureInstallPrompt, registerServiceWorker } from './features/pwa/install.ts'
 
 const container = document.getElementById('root')
 if (!container) throw new Error('#root element missing from index.html')
+
+captureInstallPrompt()
+registerServiceWorker()
 
 // Any 401 from an authenticated call (revoked token, expired session) sends the user back to sign-in.
 const onError = (error: unknown) => {
@@ -23,7 +27,12 @@ const queryClient = new QueryClient({
     },
   }),
   defaultOptions: {
-    queries: { retry: (count, error) => !isAuthError(error) && count < 2 },
+    queries: {
+      retry: (count, error) => !isAuthError(error) && count < 2,
+      // Run queries even when the browser says it's offline: our fetchers fall back to cached data
+      // (installed app opened in the metro), instead of waiting forever for the network.
+      networkMode: 'offlineFirst',
+    },
   },
 })
 

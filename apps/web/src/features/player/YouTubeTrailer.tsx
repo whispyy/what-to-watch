@@ -114,7 +114,7 @@ export function YouTubeTrailer(props: YouTubeTrailerProps) {
     }
   }, [videoId, register])
 
-  return <Host ref={hostRef} />
+  return <Host ref={hostRef} data-youtube-player />
 }
 
 const Host = styled.div`

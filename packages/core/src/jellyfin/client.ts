@@ -154,6 +154,33 @@ export class JellyfinClient {
     )
   }
 
+  /** One item with its media sources (container, codecs): `/Items/{id}` may omit them, `/Items?ids=` honours `fields`. */
+  async mediaInfo(userId: string, itemId: string): Promise<BaseItemDto | null> {
+    const params = new URLSearchParams({
+      userId,
+      ids: itemId,
+      fields: 'MediaSources',
+      enableUserData: 'false',
+    })
+    const result = await this.#json<BaseItemDtoQueryResult>(`/Items?${params}`)
+    return result.Items[0] ?? null
+  }
+
+  /** First regular episode (season 1, specials excluded), the spoiler-safe pick for a series nobody started. */
+  async firstEpisode(userId: string, seriesId: string): Promise<BaseItemDto | null> {
+    const params = new URLSearchParams({
+      userId,
+      season: '1',
+      isMissing: 'false',
+      limit: '1',
+      fields: 'MediaSources',
+    })
+    const result = await this.#json<BaseItemDtoQueryResult>(
+      `/Shows/${encodeURIComponent(seriesId)}/Episodes?${params}`,
+    )
+    return result.Items[0] ?? null
+  }
+
   // ---- per-client preferences (our feedback store, ADR-001) --------------------------------------
 
   getPreferences(userId: string, id: string, client: string): Promise<DisplayPreferencesDto> {
@@ -193,10 +220,44 @@ export class JellyfinClient {
   }
 
   /** Static (original file) stream. `apiKey` only for direct media mode, where the browser fetches it itself. */
-  videoStreamUrl(itemId: string, apiKey?: string): string {
+  videoStreamUrl(itemId: string, apiKey?: string, mediaSourceId?: string): string {
     const params = new URLSearchParams({ static: 'true' })
+    if (mediaSourceId) params.set('mediaSourceId', mediaSourceId)
     if (apiKey) params.set('ApiKey', apiKey)
     return `${this.baseUrl}/Videos/${encodeURIComponent(itemId)}/stream?${params}`
+  }
+
+  /**
+   * Progressive MP4 transcoded by Jellyfin, starting at `startSeconds`: H.264/AAC stereo, at most 720p and ~2 Mb/s,
+   * so any browser plays it and the server spends little CPU. Used for clips of files browsers cannot play.
+   */
+  transcodedClipUrl(
+    itemId: string,
+    options: {
+      mediaSourceId: string
+      startSeconds: number
+      deviceId: string
+      playSessionId: string
+      apiKey?: string
+    },
+  ): string {
+    const params = new URLSearchParams({
+      static: 'false',
+      mediaSourceId: options.mediaSourceId,
+      startTimeTicks: String(Math.round(options.startSeconds * 10_000_000)),
+      videoCodec: 'h264',
+      audioCodec: 'aac',
+      maxWidth: '1280',
+      maxHeight: '720',
+      videoBitRate: '2000000',
+      audioBitRate: '128000',
+      maxAudioChannels: '2',
+      breakOnNonKeyFrames: 'true',
+      deviceId: options.deviceId,
+      playSessionId: options.playSessionId,
+    })
+    if (options.apiKey) params.set('ApiKey', options.apiKey)
+    return `${this.baseUrl}/Videos/${encodeURIComponent(itemId)}/stream.mp4?${params}`
   }
 
   /** Raw authenticated request, for streaming proxies. The caller owns the response body. */

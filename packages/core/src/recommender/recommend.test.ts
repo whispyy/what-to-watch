@@ -271,6 +271,7 @@ describe('recommend', () => {
       feed: [],
       rows: [],
       positiveCount: 0,
+      ranking: [],
     })
   })
 })

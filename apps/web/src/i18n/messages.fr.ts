@@ -66,6 +66,9 @@ export const fr: Messages = {
     unmute: 'Activer le son',
     details: 'Détails',
     tapToPlay: 'Lire la bande-annonce',
+    sceneMovie: 'Extrait du film',
+    playYoutube: 'Lire la bande-annonce (YouTube)',
+    sceneSeries: 'Extrait de l’épisode 1',
     emptyTitle: 'Plus rien à suggérer',
     emptyDescription:
       'Vous avez vu ou masqué tout votre catalogue. Ajoutez des titres dans Jellyfin.',
@@ -91,6 +94,7 @@ export const fr: Messages = {
   },
   title: {
     trailer: 'Bande-annonce',
+    previewScene: 'Voir un extrait',
     cast: 'Distribution',
     directedBy: 'Réalisation',
     writtenBy: 'Scénario',
@@ -122,6 +126,22 @@ export const fr: Messages = {
     mediaDirect: 'Directement depuis Jellyfin',
     version: 'Version',
     playground: 'Ouvrir le terrain de jeu du kit UI',
+    checkTitle: 'Vérifier les suggestions',
+    checkIntro:
+      'Rejoue vos derniers visionnages : les aurions-nous suggérés la veille ? Calculé sur cet appareil uniquement.',
+    checkRun: 'Lancer la vérification',
+    checkRunning: 'Vérification…',
+    checkResult: '{hits} de vos {cases} derniers visionnages étaient dans notre top {k}.',
+    checkBaselines: 'Au hasard : environ {random}. Les mieux notés d’abord : {quality}.',
+    checkEmpty: 'Terminez d’abord quelques titres, puis réessayez.',
+    privacy: 'Confidentialité',
+    youtubeAuto: 'Charger automatiquement les bandes-annonces YouTube',
+    youtubeAutoHint:
+      'Désactivé, YouTube n’est contacté qu’après avoir touché Lecture. Pour cet appareil.',
+    installTitle: 'Installer l’application',
+    installButton: 'Installer Quoi regarder',
+    installIos: 'Sur iPhone ou iPad : touchez Partager, puis « Sur l’écran d’accueil ».',
+    installHint: 'S’ouvre en plein écran depuis l’écran d’accueil, comme une vraie application.',
   },
   language: { en: 'English', fr: 'Français' },
 }

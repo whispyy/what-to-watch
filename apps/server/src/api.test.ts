@@ -1,6 +1,9 @@
-import type { DeploymentTarget, LibraryItem } from '@wtw/core'
+import { type ClipInfo, clipStartSeconds, type DeploymentTarget, type LibraryItem } from '@wtw/core'
 import {
   createMockJellyfin,
+  FIXTURES,
+  firstEpisodeOf,
+  idFor,
   MOCK_LOCAL_TRAILER_ID,
   type MockJellyfinOptions,
 } from '@wtw/mock-jellyfin'
@@ -289,5 +292,83 @@ describe('library and media', () => {
     ]) {
       expect((await call(path)).status).toBe(401)
     }
+  })
+})
+
+describe('teaser clips from the media', () => {
+  const fixture = (title: string) => {
+    const found = FIXTURES.find((f) => f.title === title)
+    if (!found) throw new Error(title)
+    return found
+  }
+  const clip = async (call: ReturnType<typeof setup>['call'], title: string) => {
+    const res = await call(`/api/items/${idFor(`item:${title}`)}/clip`)
+    expect(res.status).toBe(200)
+    return (await res.json()) as ClipInfo
+  }
+
+  it('streams browser-friendly files directly and seeks to the spoiler-safe start (Docker)', async () => {
+    const { call, login } = setup()
+    await login()
+    const info = await clip(call, 'Low Earth') // MP4 H.264/AAC in the mock
+    expect(info).toEqual({
+      url: `/api/video/${idFor('item:Low Earth')}?ms=${idFor('ms:item:Low Earth')}`,
+      startSeconds: clipStartSeconds(fixture('Low Earth').minutes * 60),
+      durationSeconds: 25,
+      mode: 'direct',
+    })
+    const video = await call(info.url, { headers: { range: 'bytes=0-9' } })
+    expect(video.status).toBe(206)
+  })
+
+  it('asks Jellyfin for a short H.264 transcode from the start point when browsers cannot play the file', async () => {
+    const { call, login, mock } = setup()
+    await login()
+    const info = await clip(call, 'Dead Reckoning Bay') // MKV HEVC/AC3 in the mock
+    expect(info.mode).toBe('transcode')
+    expect(info.url).toMatch(/^\/api\/clip-stream\/\w{32}\?ms=\w{32}&start=\d+$/)
+    const stream = await call(info.url)
+    expect(stream.status).toBe(200)
+    expect(stream.headers.get('content-type')).toBe('video/mp4')
+    const [request] = mock.transcodeRequests()
+    const params = new URL(request as string).searchParams
+    expect(params.get('startTimeTicks')).toBe(String(info.startSeconds * 10_000_000))
+    expect(params.get('videoCodec')).toBe('h264')
+    expect(params.get('maxHeight')).toBe('720')
+    expect(params.get('deviceId')).toMatch(/^wtw-/)
+  })
+
+  it('uses the first episode for a series', async () => {
+    const { call, login } = setup()
+    await login()
+    const info = await clip(call, 'Signal Lost')
+    expect(info.url).toContain(firstEpisodeOf(fixture('Signal Lost')).Id)
+  })
+
+  it('returns direct Jellyfin URLs (with ApiKey) in direct media mode (Vercel)', async () => {
+    const { call, login } = setup({ target: 'vercel' })
+    await login()
+    const direct = await clip(call, 'Low Earth')
+    expect(direct.url).toMatch(
+      /^https:\/\/jellyfin\.test\/Videos\/\w{32}\/stream\?static=true&mediaSourceId=\w{32}&ApiKey=\w+$/,
+    )
+    const transcode = await clip(call, 'Dead Reckoning Bay')
+    expect(transcode.url).toMatch(
+      /^https:\/\/jellyfin\.test\/Videos\/\w{32}\/stream\.mp4\?static=false&.*ApiKey=\w+$/,
+    )
+    expect(
+      (await call(`/api/clip-stream/${idFor('item:Low Earth')}?ms=${idFor('ms:x')}&start=0`))
+        .status,
+    ).toBe(404)
+  })
+
+  it('rejects malformed clip-stream requests', async () => {
+    const { call, login } = setup()
+    await login()
+    const id = idFor('item:Low Earth')
+    expect((await call(`/api/clip-stream/${id}?ms=nope&start=10`)).status).toBe(400)
+    expect(
+      (await call(`/api/clip-stream/${id}?ms=${idFor('ms:item:Low Earth')}&start=-5`)).status,
+    ).toBe(400)
   })
 })
