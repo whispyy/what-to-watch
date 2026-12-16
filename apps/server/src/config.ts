@@ -21,6 +21,10 @@ export interface ServerConfig {
   sessionSecret: string
   /** True when no SESSION_SECRET was configured and a random one is used: sessions end on restart. */
   sessionSecretEphemeral: boolean
+  /** Trakt API client ID (D58). Null = "fans also liked" is off. */
+  traktClientId: string | null
+  /** Trakt API base URL (overridable for the mock). */
+  traktApiUrl: string
 }
 
 type Env = Record<string, string | undefined>
@@ -62,7 +66,15 @@ export function readConfig(env: Env, target: DeploymentTarget): ServerConfig {
     staticDir: env.STATIC_DIR || null,
     sessionSecret,
     sessionSecretEphemeral,
+    traktClientId: traktClientId(env.TRAKT_CLIENT_ID),
+    traktApiUrl: (env.TRAKT_API_URL || 'https://api.trakt.tv').replace(/\/+$/, ''),
   }
+}
+
+function traktClientId(value: string | undefined): string | null {
+  if (!value) return null
+  if (!/^[\w-]{3,128}$/.test(value)) throw new Error('Invalid TRAKT_CLIENT_ID')
+  return value
 }
 
 /** URLs chosen by the operator: private addresses are fine; Vercel still needs https. */

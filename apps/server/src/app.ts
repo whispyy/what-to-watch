@@ -8,7 +8,9 @@ import { COOKIE, csrfGuard, jellyfinErrorResponse } from './http.ts'
 import { authRoutes, readSession } from './routes/auth.ts'
 import { libraryRoutes } from './routes/library.ts'
 import { mediaRoutes } from './routes/media.ts'
+import { nightRoutes } from './routes/night.ts'
 import { playbackRoutes } from './routes/playback.ts'
+import { relatedRoutes } from './routes/related.ts'
 import { type AppDeps, type AppEnv, createServices } from './services.ts'
 
 const AUTHED_PATHS = [
@@ -23,6 +25,9 @@ const AUTHED_PATHS = [
   '/subtitles/*',
   '/play/*',
   '/playback/*',
+  '/related/*',
+  '/night',
+  '/night/*',
 ] as const
 
 /**
@@ -31,10 +36,12 @@ const AUTHED_PATHS = [
  */
 export function createApp(config: ServerConfig, deps: AppDeps = {}) {
   const services = createServices(config, deps)
+  const capabilities = capabilitiesFor(config.target)
   const appConfig: AppConfig = {
     target: config.target,
     version: config.version,
-    ...capabilitiesFor(config.target),
+    mediaMode: capabilities.mediaMode,
+    features: { ...capabilities.features, related: config.traktClientId !== null },
     lockedServer: config.jellyfinUrl
       ? { url: config.jellyfinPublicUrl ?? config.jellyfinUrl }
       : null,
@@ -66,6 +73,8 @@ export function createApp(config: ServerConfig, deps: AppDeps = {}) {
   api.route('/', libraryRoutes(services))
   api.route('/', mediaRoutes(services))
   api.route('/', playbackRoutes(services))
+  api.route('/', relatedRoutes(services))
+  api.route('/', nightRoutes(services))
 
   // Must stay last. A sub-app's notFound() is ignored once mounted with route(), and this also
   // keeps unknown /api paths away from the SPA fallback in node.ts.

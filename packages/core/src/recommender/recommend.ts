@@ -15,8 +15,9 @@ import {
 } from './vectors.ts'
 
 /**
- * Recommender V1: content-based, explainable, no external service (D24, docs/research/recommender.md §2 and §5).
- * Pure function of (library, dismissed ids, user, date): runs in the browser over the cached library (D32).
+ * Recommender: content-based and explainable (D24, docs/research/recommender.md §2 and §5), plus two optional
+ * signals for sparse histories (Phase 4): titles picked at onboarding (D61) and "fans also liked" edges from Trakt,
+ * restricted to owned titles (D58). Pure function of its input: runs in the browser over the cached library (D32).
  */
 
 export type Reason =
@@ -27,6 +28,8 @@ export type Reason =
   | { kind: 'fresh' }
   | { kind: 'quality' }
   | { kind: 'continue' }
+  /** Trakt: people who liked {title} also liked this. */
+  | { kind: 'fans'; title: string }
 
 export interface Recommendation {
   itemId: string
@@ -49,6 +52,10 @@ export interface RecommendInput {
   /** Seeds the daily jitter so each user gets a stable order for the day. */
   userId: string
   now?: number
+  /** Titles the user enjoyed outside Jellyfin (onboarding picks): positive signals, never recommended. */
+  liked?: readonly string[]
+  /** Owned titles related to a seed title by people's co-watching (Trakt), best first. Keyed by seed id. */
+  related?: ReadonlyMap<string, readonly string[]>
 }
 
 export interface RecommendOutput {
@@ -57,8 +64,10 @@ export interface RecommendOutput {
   rows: Row[]
   /** Number of titles with a positive signal (drives the cold-start ramp; useful for UI hints). */
   positiveCount: number
-  /** Every candidate id by blended score, before diversification (used by the evaluation). */
+  /** Every candidate id by blended score, before diversification (used by the evaluation and moods). */
   ranking: string[]
+  /** The best candidates by blended score, with reasons (moods and other views pick from it). */
+  pool: Recommendation[]
 }
 
 export const TUNING = {
@@ -67,7 +76,14 @@ export const TUNING = {
   topRowSize: 10,
   /** A person reason wins if its contribution is at least this share of the strongest feature's. */
   personReasonShare: 0.5,
-  weights: { content: 0.6, quality: 0.15, fresh: 0.1 },
+  weights: { content: 0.6, quality: 0.15, fresh: 0.1, external: 0.15 },
+  /** Onboarding pick: like a completed title watched today. */
+  likedWeight: 1,
+  /** "Fans of X also liked" wins the explanation when the edge score is at least this share of the best one. */
+  fansReasonShare: 0.35,
+  /** Seeds whose Trakt related titles are fetched. */
+  relatedSeeds: 12,
+  poolSize: 300,
   jitter: 0.03,
   freshHalfLifeDays: 21,
   coldStartFullAt: 5,
@@ -87,6 +103,8 @@ interface Scored {
   item: LibraryItem
   vector: SparseVector
   content: number
+  /** Normalized "fans also liked" score, 0 → 1. */
+  external: number
   score: number
 }
 
@@ -102,6 +120,8 @@ export function recommend(input: RecommendInput): RecommendOutput {
   const day = new Date(now).toISOString().slice(0, 10)
   const random = seededRandom(hashString(`${input.userId}:${day}`))
 
+  const liked = new Set(input.liked ?? [])
+
   // ---- profiles ------------------------------------------------------------------------------
   const positive: DenseVector = new Float64Array(space.size)
   const negative: DenseVector = new Float64Array(space.size)
@@ -109,7 +129,7 @@ export function recommend(input: RecommendInput): RecommendOutput {
   const continueWatching: LibraryItem[] = []
   for (const item of input.items) {
     const vector = space.vectors.get(item.id)
-    const { weight, state } = interactionFor(item, now, dismissed.has(item.id))
+    const { weight, state } = signalFor(item, now, dismissed, liked)
     if (state === 'in-progress' && !dismissed.has(item.id)) continueWatching.push(item)
     if (!vector || !weight) continue
     if (weight > 0) {
@@ -123,15 +143,37 @@ export function recommend(input: RecommendInput): RecommendOutput {
   const N = normalizeDense(negative)
   const personalShare = Math.min(1, positives.length / TUNING.coldStartFullAt)
 
+  // ---- "fans also liked" (Trakt edges, owned titles only) ---------------------------------------
+  // Only seeds that are positives *now* count, so the replay evaluation can't see the future.
+  const external = new Map<string, number>()
+  const fansOf = new Map<string, { title: string; value: number }>()
+  if (input.related && input.related.size > 0) {
+    const seedWeight = new Map(positives.map((p) => [p.item.id, p]))
+    let maxWeight = 0
+    for (const p of positives) maxWeight = Math.max(maxWeight, p.weight)
+    for (const [seedId, relatedIds] of input.related) {
+      const seed = seedWeight.get(seedId)
+      if (!seed || maxWeight <= 0) continue
+      relatedIds.forEach((id, rank) => {
+        const value = seed.weight / maxWeight / (1 + rank / 4)
+        external.set(id, (external.get(id) ?? 0) + value)
+        if (value > (fansOf.get(id)?.value ?? 0)) fansOf.set(id, { title: seed.item.title, value })
+      })
+    }
+  }
+  let maxExternal = 0
+  for (const value of external.values()) maxExternal = Math.max(maxExternal, value)
+
   // ---- candidates & blended score -------------------------------------------------------------
   const candidates: Scored[] = []
   for (const item of input.items) {
-    if (dismissed.has(item.id) || !isCandidate(item)) continue
+    if (dismissed.has(item.id) || liked.has(item.id) || !isCandidate(item)) continue
     const vector = space.vectors.get(item.id) ?? EMPTY_VECTOR
     candidates.push({
       item,
       vector,
       content: dotDense(P, vector) - TUNING.negativeGamma * dotDense(N, vector),
+      external: maxExternal > 0 ? (external.get(item.id) ?? 0) / maxExternal : 0,
       score: 0,
     })
   }
@@ -147,15 +189,21 @@ export function recommend(input: RecommendInput): RecommendOutput {
     // Percentiles keep rank but lose magnitude: penalise "looks like what you dislike" explicitly,
     // so the diversity pass cannot promote it (recommender §5.4: no negative-profile hits).
     const dislike = TUNING.negativePenalty * Math.max(0, dotDense(N, candidate.vector))
+    // Co-watch edges are high precision even from one or two seeds: outside the cold-start ramp.
     candidate.score =
       personalShare * (personal - dislike) +
       (1 - personalShare) * fallback +
+      TUNING.weights.external * candidate.external +
       gumbel(random, TUNING.jitter)
   }
   candidates.sort((a, b) => b.score - a.score)
 
-  const explain = (candidate: Scored): Reason =>
-    explainCandidate(candidate, P, positives, space, personalShare, now)
+  const explain = (candidate: Scored): Reason => {
+    const fans = fansOf.get(candidate.item.id)
+    if (fans && candidate.external >= TUNING.fansReasonShare)
+      return { kind: 'fans', title: fans.title }
+    return explainCandidate(candidate, P, positives, space, personalShare, now)
+  }
   const toRec = (candidate: Scored, reason?: Reason): Recommendation => ({
     itemId: candidate.item.id,
     score: round(candidate.score),
@@ -223,9 +271,16 @@ export function recommend(input: RecommendInput): RecommendOutput {
   for (const seed of becauseSeeds(positives, now)) {
     const seedVector = space.vectors.get(seed.id)
     if (!seedVector) continue
+    // Content similarity, plus the seed's own "fans also liked" titles even when they share little metadata.
+    const edgeRank = new Map((input.related?.get(seed.id) ?? []).map((id, rank) => [id, rank]))
     const related = candidates
-      .map((c) => ({ ...c, score: dot(seedVector, c.vector) * (0.8 + 0.2 * qualityOf(c.item)) }))
-      .filter((c) => dot(seedVector, c.vector) >= TUNING.becauseMinSimilarity)
+      .map((c) => {
+        const similarity = dot(seedVector, c.vector)
+        const rank = edgeRank.get(c.item.id)
+        const edge = rank === undefined ? 0 : 0.35 / (1 + rank / 4)
+        return { ...c, similarity, score: similarity * (0.8 + 0.2 * qualityOf(c.item)) + edge }
+      })
+      .filter((c) => c.similarity >= TUNING.becauseMinSimilarity || edgeRank.has(c.item.id))
       .sort((a, b) => b.score - a.score)
     const items = take(mmr(related, TUNING.rowSize, TUNING.mmrLambdaRow), TUNING.rowSize, () => ({
       kind: 'because',
@@ -271,7 +326,54 @@ export function recommend(input: RecommendInput): RecommendOutput {
     ),
   })
 
-  return { feed, rows, positiveCount: positives.length, ranking: candidates.map((c) => c.item.id) }
+  return {
+    feed,
+    rows,
+    positiveCount: positives.length,
+    ranking: candidates.map((c) => c.item.id),
+    pool: candidates.slice(0, TUNING.poolSize).map((c) => toRec(c)),
+  }
+}
+
+/** Watch-state signal, with onboarding picks counted as a completed title (they were seen elsewhere). */
+function signalFor(
+  item: LibraryItem,
+  now: number,
+  dismissed: ReadonlySet<string>,
+  liked: ReadonlySet<string>,
+): { weight: number | null; state: string } {
+  const interaction = interactionFor(item, now, dismissed.has(item.id))
+  if (liked.has(item.id) && !dismissed.has(item.id) && !((interaction.weight ?? 0) > 0)) {
+    return { weight: TUNING.likedWeight, state: 'completed' }
+  }
+  return interaction
+}
+
+/**
+ * The titles whose "fans also liked" lists are worth fetching: the strongest, most recent positives that carry an
+ * IMDb or TMDB id. Same signal as the recommender, so the web app and the ranking agree on the seeds.
+ */
+export function relatedSeedIds(
+  input: Pick<RecommendInput, 'items' | 'dismissed' | 'liked' | 'now'>,
+  limit: number = TUNING.relatedSeeds,
+): string[] {
+  const now = input.now ?? Date.now()
+  const dismissed = new Set(input.dismissed)
+  const liked = new Set(input.liked ?? [])
+  const scored: Array<{ id: string; value: number }> = []
+  for (const item of input.items) {
+    if (!item.providerIds.imdb && !item.providerIds.tmdb) continue
+    const { weight } = signalFor(item, now, dismissed, liked)
+    if (!weight || weight <= 0) continue
+    const recent = liked.has(item.id)
+      ? 1
+      : 1 / (1 + (daysSince(item.userData.lastPlayed, now) ?? 365) / 60)
+    scored.push({ id: item.id, value: weight * recent })
+  }
+  return scored
+    .sort((a, b) => b.value - a.value)
+    .slice(0, limit)
+    .map((entry) => entry.id)
 }
 
 // ---- helpers ------------------------------------------------------------------------------------

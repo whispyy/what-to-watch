@@ -9,6 +9,7 @@ import {
   mapPeople,
   PREFS_CLIENT,
   PREFS_ID,
+  setLiked,
   toggleNotInterested,
 } from '@wtw/core'
 import { Hono } from 'hono'
@@ -135,6 +136,29 @@ export function libraryRoutes(services: Services) {
     const userId = c.get('session').userId
     const dto = await jellyfin.getPreferences(userId, PREFS_ID, PREFS_CLIENT)
     const next = toggleNotInterested(decodePrefs(dto.CustomPrefs), id, value)
+    await jellyfin.setPreferences(userId, PREFS_ID, PREFS_CLIENT, {
+      ...dto,
+      Client: PREFS_CLIENT,
+      CustomPrefs: encodePrefs(next, dto.CustomPrefs ?? {}),
+    })
+    return c.json(next)
+  })
+
+  // Onboarding picks (D61): titles the user enjoyed elsewhere. Replaces the whole list.
+  routes.put('/prefs/liked', async (c) => {
+    const body: unknown = await c.req.json().catch(() => null)
+    const ids = (body as { ids?: unknown } | null)?.ids
+    if (
+      !Array.isArray(ids) ||
+      ids.length > 50 ||
+      !ids.every((id) => typeof id === 'string' && ITEM_ID.test(id))
+    ) {
+      return c.json({ error: 'invalid_request' }, 400)
+    }
+    const jellyfin = c.get('jellyfin')
+    const userId = c.get('session').userId
+    const dto = await jellyfin.getPreferences(userId, PREFS_ID, PREFS_CLIENT)
+    const next = setLiked(decodePrefs(dto.CustomPrefs), ids)
     await jellyfin.setPreferences(userId, PREFS_ID, PREFS_CLIENT, {
       ...dto,
       Client: PREFS_CLIENT,

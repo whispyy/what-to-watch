@@ -1,5 +1,6 @@
 // Runs the API (node --watch, :8097) and the Vite dev server (:5173, proxies /api) together.
-// `npm run dev:mock` also starts the fake Jellyfin on :8096 and points the app at it (users alice/alice, bob/bob).
+// `npm run dev:mock` also starts the fake Jellyfin on :8096 and points the app at it (users alice, bob and carol,
+// password = name), with its fake Trakt API for "fans also liked".
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 
@@ -12,7 +13,13 @@ const serverEnv = {
   ...process.env,
   PORT: apiPort,
   SESSION_SECRET: process.env.SESSION_SECRET ?? randomBytes(32).toString('hex'),
-  ...(useMock ? { JELLYFIN_URL: `http://127.0.0.1:${mockPort}` } : {}),
+  ...(useMock
+    ? {
+        JELLYFIN_URL: `http://127.0.0.1:${mockPort}`,
+        TRAKT_CLIENT_ID: process.env.TRAKT_CLIENT_ID ?? 'mock',
+        TRAKT_API_URL: process.env.TRAKT_API_URL ?? `http://127.0.0.1:${mockPort}/trakt`,
+      }
+    : {}),
 }
 
 const processes = [

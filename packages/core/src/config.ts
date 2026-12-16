@@ -16,6 +16,10 @@ export interface AppFeatures {
   clips: boolean
   /** Per-user Jellyfin WebSocket kept open by the server. */
   backgroundSync: boolean
+  /** "Fans also liked" edges from Trakt (D58): on when the operator set TRAKT_CLIENT_ID. */
+  related: boolean
+  /** Picks for several household members at once (D60). */
+  movieNight: boolean
 }
 
 export interface AppConfig {
@@ -28,9 +32,18 @@ export interface AppConfig {
 }
 
 const CAPABILITIES: Record<DeploymentTarget, Pick<AppConfig, 'mediaMode' | 'features'>> = {
-  docker: { mediaMode: 'proxy', features: { clips: true, backgroundSync: false } },
-  dev: { mediaMode: 'proxy', features: { clips: true, backgroundSync: false } },
-  vercel: { mediaMode: 'direct', features: { clips: true, backgroundSync: false } },
+  docker: {
+    mediaMode: 'proxy',
+    features: { clips: true, backgroundSync: false, related: false, movieNight: true },
+  },
+  dev: {
+    mediaMode: 'proxy',
+    features: { clips: true, backgroundSync: false, related: false, movieNight: true },
+  },
+  vercel: {
+    mediaMode: 'direct',
+    features: { clips: true, backgroundSync: false, related: false, movieNight: true },
+  },
 }
 
 export function capabilitiesFor(

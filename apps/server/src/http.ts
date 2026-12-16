@@ -7,6 +7,8 @@ export const COOKIE = {
   session: 'wtw_session',
   device: 'wtw_did',
   quickConnect: 'wtw_qc',
+  night: 'wtw_night',
+  nightQuickConnect: 'wtw_night_qc',
 } as const
 
 /** Header the SPA sends on every state-changing request (see `csrfGuard`). */

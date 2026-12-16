@@ -17,6 +17,11 @@ export function idFor(seed: string): string {
   return createHash('md5').update(seed).digest('hex')
 }
 
+/** A stable, fake IMDb id per title (`tt` + 7 digits), so external lists can be matched to the library. */
+export function imdbFor(title: string): string {
+  return `tt${1_000_000 + (Number.parseInt(idFor(`imdb:${title}`).slice(0, 8), 16) % 8_000_000)}`
+}
+
 function person(
   name: string,
   type: 'Director' | 'Writer' | 'Actor',
@@ -468,11 +473,19 @@ const HISTORY: Record<string, History> = {
     'Harbour Lights': { progress: 0.35, daysAgo: 6 }, // series in progress
   },
   bob: {},
+  // Comedy and animation fan, for movie night against alice's sci-fi.
+  carol: {
+    'Big Buck Bunny': { played: true, daysAgo: 8, favorite: true },
+    'Caminandes 2: Gran Dillama': { played: true, daysAgo: 15 },
+    'Roommates Forever': { played: true, daysAgo: 22 },
+    'Best Man Down': { played: true, daysAgo: 40 },
+  },
 }
 
 export const USERS = [
   { id: idFor('user:alice'), name: 'alice', password: 'alice' },
   { id: idFor('user:bob'), name: 'bob', password: 'bob' },
+  { id: idFor('user:carol'), name: 'carol', password: 'carol' },
 ] as const
 
 /** Playback state written by `/Sessions/Playing*` and `/UserPlayedItems` (the mock keeps it in memory). */
@@ -598,7 +611,7 @@ export function buildItems(
       People: f.people ?? [],
       CommunityRating: f.rating,
       OfficialRating: f.certification,
-      ProviderIds: {},
+      ProviderIds: { Imdb: imdbFor(f.title) },
       RemoteTrailers: f.youtube
         ? [{ Url: `https://www.youtube.com/watch?v=${f.youtube}`, Name: 'Trailer' }]
         : [],
