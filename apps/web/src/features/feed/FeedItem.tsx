@@ -5,8 +5,10 @@ import styled from 'styled-components'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { navigate } from '../../router/router.tsx'
 import { useArtwork } from '../library/artwork.ts'
+import { MoodButton } from '../moods/MoodButton.tsx'
 import { useSound } from '../player/SoundContext.tsx'
-import { type TeaserKind, TrailerPlayer } from '../player/TrailerPlayer.tsx'
+import { initialTeaserStatus, TeaserSwitch } from '../player/TeaserSwitch.tsx'
+import { type TeaserSide, type TeaserStatus, TrailerPlayer } from '../player/TrailerPlayer.tsx'
 import { metaParts, reasonText } from '../recommendations/format.ts'
 import { PlayButton } from '../watch/PlayButton.tsx'
 
@@ -16,6 +18,8 @@ interface FeedItemProps {
   active: boolean
   index: number
   onNotInterested: (item: LibraryItem) => void
+  /** Opens the feed's mood sheet; absent when the library offers no moods. Must be stable (the card is memoized). */
+  onOpenMoods?: () => void
 }
 
 /**
@@ -23,13 +27,17 @@ interface FeedItemProps {
  * as YouTube's terms require, with the actions in the thumb zone.
  */
 export const FeedItem = memo(function FeedItem(props: FeedItemProps) {
-  const { item, recommendation, active, index, onNotInterested } = props
+  const { item, recommendation, active, index, onNotInterested, onOpenMoods } = props
   const { t } = useI18n()
   const artwork = useArtwork()
   const { muted, toggle } = useSound()
   const [progress, setProgress] = useState(0)
-  const [teaser, setTeaser] = useState<TeaserKind | null>(null)
+  const [side, setSide] = useState<TeaserSide>('trailer')
+  const [teaser, setTeaser] = useState<TeaserStatus>(() =>
+    initialTeaserStatus(item.trailers.localCount > 0 || item.trailers.youtube.length > 0),
+  )
   const backdrop = artwork.backdrop(item, 960)
+  const bothSides = teaser.trailer && teaser.scene
 
   return (
     <Card data-index={index} aria-roledescription={t('feed.label')} aria-label={item.title}>
@@ -38,18 +46,33 @@ export const FeedItem = memo(function FeedItem(props: FeedItemProps) {
         style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
       />
       <TopBar>
-        {teaser === 'clip' ? (
+        {bothSides ? (
+          <TeaserSwitch
+            status={teaser}
+            kind={item.kind}
+            variant="glass"
+            sizing="content"
+            onSelect={(next) => {
+              setProgress(0)
+              setSide(next)
+            }}
+          />
+        ) : teaser.playing && teaser.side === 'scene' ? (
+          // No trailer to switch to: still say honestly that this is the film itself.
           <Chip>{item.kind === 'series' ? t('feed.sceneSeries') : t('feed.sceneMovie')}</Chip>
         ) : (
           <span />
         )}
-        <IconButton
-          icon={muted ? 'volumeOff' : 'volume'}
-          label={muted ? t('feed.unmute') : t('feed.mute')}
-          pressed={!muted}
-          variant="glass"
-          onClick={toggle}
-        />
+        <TopActions>
+          {onOpenMoods && <MoodButton onOpen={onOpenMoods} />}
+          <IconButton
+            icon={muted ? 'volumeOff' : 'volume'}
+            label={muted ? t('feed.unmute') : t('feed.mute')}
+            pressed={!muted}
+            variant="glass"
+            onClick={toggle}
+          />
+        </TopActions>
       </TopBar>
 
       <StageArea>
@@ -59,7 +82,8 @@ export const FeedItem = memo(function FeedItem(props: FeedItemProps) {
             active={active}
             backdropUrl={backdrop}
             onProgress={setProgress}
-            onTeaserChange={setTeaser}
+            side={side}
+            onStatusChange={setTeaser}
           />
         </MediaBox>
       </StageArea>
@@ -134,12 +158,37 @@ const Ambient = styled.div`
   transform: translateZ(0);
 `
 
+/** Mood and sound buttons side by side. */
+const TOP_ACTIONS_MIN = `calc(${Metrics.control.md} * 2 + ${Metrics.space.sm})`
+
+/** Switch or scene tag on the left, mood and sound on the right: one row, so nothing can overlap. */
 const TopBar = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: ${Metrics.space.md};
   padding: calc(${Metrics.space.md} + env(safe-area-inset-top)) ${Metrics.layout.gutter} ${Metrics.space.md};
+
+  /* The switch keeps its size; only a screen too narrow for it and two round buttons makes it truncate. */
+  & > :first-child {
+    flex-shrink: 0;
+    min-width: 0;
+    max-width: calc(100% - ${TOP_ACTIONS_MIN} - ${Metrics.space.md});
+  }
+`
+
+/** Takes what the switch leaves (a long mood name truncates), never less than two round buttons. */
+const TopActions = styled.div`
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: ${Metrics.space.sm};
+  min-width: ${TOP_ACTIONS_MIN};
+
+  & > :last-child {
+    flex-shrink: 0;
+  }
 `
 
 const StageArea = styled.div`

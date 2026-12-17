@@ -8,12 +8,13 @@ import type { MediaSourceInfo } from './jellyfin/dto.ts'
 
 export const CLIP_DURATION_SECONDS = 25
 
-export type ClipMode = 'direct' | 'transcode'
+/** `direct`: the file itself, seeked. `transcode`: progressive MP4 from the start point. `hls`: Safari/iOS (D64). */
+export type ClipMode = 'direct' | 'transcode' | 'hls'
 
 /** Response of `GET /api/items/:id/clip`. */
 export interface ClipInfo {
   url: string
-  /** Where the clip begins in the media timeline (direct mode seeks there; transcoded streams already start there). */
+  /** Where the clip begins in the media timeline (direct and HLS seek there; a progressive transcode starts there). */
   startSeconds: number
   durationSeconds: number
   mode: ClipMode

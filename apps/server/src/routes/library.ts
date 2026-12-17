@@ -1,16 +1,21 @@
 import {
+  audioTrackFor,
   CLIP_DURATION_SECONDS,
   type ClipInfo,
   clipStartSeconds,
   decodePrefs,
   encodePrefs,
   isBrowserPlayable,
+  isLanguage,
   mapLibraryItem,
   mapPeople,
   PREFS_CLIENT,
   PREFS_ID,
+  parseLocale,
+  proxiedTranscodePath,
   setLiked,
   toggleNotInterested,
+  trailerNameLanguage,
 } from '@wtw/core'
 import { Hono } from 'hono'
 import type { AppEnv, Services } from '../services.ts'
@@ -52,8 +57,27 @@ export function libraryRoutes(services: Services) {
     const id = c.req.param('id')
     if (!ITEM_ID.test(id)) return c.json({ error: 'invalid_id' }, 400)
     const session = c.get('session')
-    const trailers = await c.get('jellyfin').localTrailers(session.userId, id)
-    const trailer = trailers[0]
+    const jellyfin = c.get('jellyfin')
+    const trailers = await jellyfin.localTrailers(session.userId, id)
+    let trailer = trailers[0]
+    // Several local trailers (e.g. "Trailer" and "Bande-annonce VF"): the one in the app's language (D62).
+    const locale = parseLocale(c.req.query('lang'))
+    if (locale && trailers.length > 1) {
+      const withSources = new Map(
+        (
+          await jellyfin.mediaInfoMany(
+            session.userId,
+            trailers.map((t) => t.Id),
+          )
+        ).map((dto) => [dto.Id, dto]),
+      )
+      trailer =
+        trailers.find((candidate) => {
+          const source = withSources.get(candidate.Id)?.MediaSources?.[0]
+          const track = source ? audioTrackFor(source, locale) : null
+          return track?.isDefault || isLanguage(trailerNameLanguage(candidate.Name), locale)
+        }) ?? trailer
+    }
     if (!trailer?.Id) return c.json({ error: 'not_found' }, 404)
     if (services.config.target !== 'vercel') return c.json({ url: `/api/video/${trailer.Id}` })
     // Direct media mode (ADR-001 §3): the browser streams from Jellyfin with the user's token.
@@ -67,6 +91,7 @@ export function libraryRoutes(services: Services) {
 
   // Teaser clip from the media itself (D6, D19): direct stream + seek when the browser can play the file,
   // otherwise a short Jellyfin transcode starting at the spoiler-safe point. Series use S01E01.
+  // `hls=1` (Safari, iOS) gets the transcode as HLS: they refuse a progressive stream without byte ranges (D64).
   routes.get('/items/:id/clip', async (c) => {
     const id = c.req.param('id')
     if (!ITEM_ID.test(id)) return c.json({ error: 'invalid_id' }, 400)
@@ -86,7 +111,13 @@ export function libraryRoutes(services: Services) {
 
     const startSeconds = clipStartSeconds(runtimeTicks / 10_000_000)
     const direct = services.config.target === 'vercel'
-    const browserPlayable = isBrowserPlayable(source)
+    // An audio track in the app's language that the browser wouldn't play by default: Jellyfin delivers it (D62).
+    const locale = parseLocale(c.req.query('lang'))
+    const track = locale ? audioTrackFor(source, locale) : null
+    const audioStreamIndex = track && !track.isDefault ? track.index : undefined
+    const videoPlayable = isBrowserPlayable(source)
+    const browserPlayable = videoPlayable && audioStreamIndex === undefined
+    const wantsHls = c.req.query('hls') === '1'
     if (!browserPlayable && source.SupportsTranscoding === false)
       return c.json({ error: 'not_found' }, 404)
     const publicClient = services.client(
@@ -100,22 +131,43 @@ export function libraryRoutes(services: Services) {
       url = direct
         ? publicClient.videoStreamUrl(target.Id, session.token, source.Id)
         : `/api/video/${target.Id}?ms=${source.Id}`
+    } else if (wantsHls) {
+      const options = {
+        mediaSourceId: source.Id,
+        startSeconds,
+        deviceId: session.deviceId,
+        playSessionId: randomToken(8),
+        audioStreamIndex,
+        copyVideo: videoPlayable && audioStreamIndex !== undefined,
+      }
+      const jellyfinPath = jellyfin.hlsClipUrl(target.Id, options).slice(jellyfin.baseUrl.length)
+      const proxied = direct ? null : proxiedTranscodePath(jellyfinPath)
+      if (!direct && !proxied) return c.json({ error: 'not_found' }, 404)
+      url = proxied ?? publicClient.hlsClipUrl(target.Id, { ...options, apiKey: session.token })
     } else {
-      url = direct
-        ? publicClient.transcodedClipUrl(target.Id, {
-            mediaSourceId: source.Id,
-            startSeconds,
-            deviceId: session.deviceId,
-            playSessionId: randomToken(8),
-            apiKey: session.token,
-          })
-        : `/api/clip-stream/${target.Id}?ms=${source.Id}&start=${startSeconds}`
+      const copyVideo = videoPlayable && audioStreamIndex !== undefined
+      if (direct) {
+        url = publicClient.transcodedClipUrl(target.Id, {
+          mediaSourceId: source.Id,
+          startSeconds,
+          deviceId: session.deviceId,
+          playSessionId: randomToken(8),
+          apiKey: session.token,
+          audioStreamIndex,
+          copyVideo,
+        })
+      } else {
+        const query = new URLSearchParams({ ms: source.Id, start: String(startSeconds) })
+        if (audioStreamIndex !== undefined) query.set('audio', String(audioStreamIndex))
+        if (copyVideo) query.set('copy', '1')
+        url = `/api/clip-stream/${target.Id}?${query}`
+      }
     }
     return c.json<ClipInfo>({
       url,
       startSeconds,
       durationSeconds: CLIP_DURATION_SECONDS,
-      mode: browserPlayable ? 'direct' : 'transcode',
+      mode: browserPlayable ? 'direct' : wantsHls ? 'hls' : 'transcode',
     })
   })
 

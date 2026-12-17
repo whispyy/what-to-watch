@@ -76,6 +76,11 @@ export const en = {
       'You’ve watched or hidden everything in your library. Add more titles in Jellyfin.',
     loadingLibrary: 'Loading your library',
   },
+  teaser: {
+    label: 'Preview',
+    trailer: 'Trailer',
+    scene: 'Scene',
+  },
   reason: {
     because: 'Because you watched {title}',
     director: 'Directed by {name}, like {title}',
@@ -96,7 +101,6 @@ export const en = {
     topRated: 'Highly rated in your library',
   },
   title: {
-    trailer: 'Trailer',
     previewScene: 'Preview a scene',
     cast: 'Cast',
     directedBy: 'Directed by',

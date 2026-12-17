@@ -176,6 +176,18 @@ export class JellyfinClient {
     return result.Items[0] ?? null
   }
 
+  /** Several items with their media sources (audio languages), in one request. */
+  async mediaInfoMany(userId: string, itemIds: readonly string[]): Promise<BaseItemDto[]> {
+    if (itemIds.length === 0) return []
+    const params = new URLSearchParams({
+      userId,
+      ids: itemIds.join(','),
+      fields: 'MediaSources',
+      enableUserData: 'false',
+    })
+    return (await this.#json<BaseItemDtoQueryResult>(`/Items?${params}`)).Items
+  }
+
   /** First regular episode (season 1, specials excluded), the spoiler-safe pick for a series nobody started. */
   async firstEpisode(userId: string, seriesId: string): Promise<BaseItemDto | null> {
     const params = new URLSearchParams({
@@ -296,35 +308,37 @@ export class JellyfinClient {
 
   /**
    * Progressive MP4 transcoded by Jellyfin, starting at `startSeconds`: H.264/AAC stereo, at most 720p and ~2 Mb/s,
-   * so any browser plays it and the server spends little CPU. Used for clips of files browsers cannot play.
+   * so the server spends little CPU. Used for clips of files browsers cannot play, and for clips in another audio
+   * language (D62), where `copyVideo` keeps the picture as is. Chrome, Firefox and Android play it; aborting the
+   * request stops the transcode. Safari and iOS need `hlsClipUrl` instead.
    */
-  transcodedClipUrl(
-    itemId: string,
-    options: {
-      mediaSourceId: string
-      startSeconds: number
-      deviceId: string
-      playSessionId: string
-      apiKey?: string
-    },
-  ): string {
-    const params = new URLSearchParams({
-      static: 'false',
-      mediaSourceId: options.mediaSourceId,
-      startTimeTicks: String(Math.round(options.startSeconds * 10_000_000)),
-      videoCodec: 'h264',
-      audioCodec: 'aac',
-      maxWidth: '1280',
-      maxHeight: '720',
-      videoBitRate: '2000000',
-      audioBitRate: '128000',
-      maxAudioChannels: '2',
-      breakOnNonKeyFrames: 'true',
-      deviceId: options.deviceId,
-      playSessionId: options.playSessionId,
-    })
-    if (options.apiKey) params.set('ApiKey', options.apiKey)
-    return `${this.baseUrl}/Videos/${encodeURIComponent(itemId)}/stream.mp4?${params}`
+  transcodedClipUrl(itemId: string, options: ClipStreamOptions): string {
+    const params = clipStreamParams(options)
+    params.set('static', 'false')
+    params.set('startTimeTicks', String(Math.round(options.startSeconds * 10_000_000)))
+    params.set('breakOnNonKeyFrames', 'true')
+    return withApiKey(
+      `${this.baseUrl}/Videos/${encodeURIComponent(itemId)}/stream.mp4`,
+      params,
+      options,
+    )
+  }
+
+  /**
+   * The same clip as fMP4 HLS, for Safari and iOS: they refuse progressive video without byte ranges, which a live
+   * transcode can't offer. The playlist spans the whole title, so the player seeks to the clip's start; Jellyfin
+   * stops the transcode about a minute after the last segment request.
+   */
+  hlsClipUrl(itemId: string, options: ClipStreamOptions): string {
+    const params = clipStreamParams(options)
+    params.set('segmentContainer', 'mp4')
+    params.set('minSegments', '2')
+    params.set('breakOnNonKeyFrames', 'false')
+    return withApiKey(
+      `${this.baseUrl}/Videos/${encodeURIComponent(itemId)}/master.m3u8`,
+      params,
+      options,
+    )
   }
 
   /** A text subtitle converted to WebVTT by the server (it converts SRT/ASS/embedded text tracks on the fly). */
@@ -408,4 +422,44 @@ export function isSupportedVersion(version: string | null | undefined): boolean 
     major > MIN_SUPPORTED_VERSION.major ||
     (major === MIN_SUPPORTED_VERSION.major && minor >= MIN_SUPPORTED_VERSION.minor)
   )
+}
+
+/** What both clip deliveries share (D43, D62). */
+export interface ClipStreamOptions {
+  mediaSourceId: string
+  startSeconds: number
+  deviceId: string
+  playSessionId: string
+  apiKey?: string
+  audioStreamIndex?: number
+  /** Keep the browser-friendly picture as is (only the audio changes): a cheap remux. */
+  copyVideo?: boolean
+}
+
+/** H.264 + stereo AAC: a 720p, 2 Mb/s picture unless it can be copied. */
+function clipStreamParams(options: ClipStreamOptions): URLSearchParams {
+  const params = new URLSearchParams({
+    mediaSourceId: options.mediaSourceId,
+    videoCodec: 'h264',
+    audioCodec: 'aac',
+  })
+  if (options.copyVideo) {
+    params.set('allowVideoStreamCopy', 'true')
+  } else {
+    params.set('maxWidth', '1280')
+    params.set('maxHeight', '720')
+    params.set('videoBitRate', '2000000')
+  }
+  params.set('audioBitRate', '128000')
+  params.set('maxAudioChannels', '2')
+  if (options.audioStreamIndex !== undefined)
+    params.set('audioStreamIndex', String(options.audioStreamIndex))
+  params.set('deviceId', options.deviceId)
+  params.set('playSessionId', options.playSessionId)
+  return params
+}
+
+function withApiKey(base: string, params: URLSearchParams, options: ClipStreamOptions): string {
+  if (options.apiKey) params.set('ApiKey', options.apiKey)
+  return `${base}?${params}`
 }

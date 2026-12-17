@@ -86,11 +86,15 @@ export function mediaRoutes(services: Services) {
     const id = c.req.param('id')
     const mediaSourceId = c.req.query('ms') ?? ''
     const startSeconds = Number(c.req.query('start'))
+    const audio = c.req.query('audio')
+    const audioStreamIndex = audio === undefined ? undefined : Number(audio)
     if (
       !ID.test(id) ||
       !ID.test(mediaSourceId) ||
       !Number.isFinite(startSeconds) ||
-      startSeconds < 0
+      startSeconds < 0 ||
+      (audioStreamIndex !== undefined &&
+        (!Number.isInteger(audioStreamIndex) || audioStreamIndex < 0 || audioStreamIndex > 999))
     ) {
       return c.json({ error: 'invalid_request' }, 400)
     }
@@ -101,6 +105,8 @@ export function mediaRoutes(services: Services) {
       startSeconds,
       deviceId: session.deviceId,
       playSessionId: randomToken(8),
+      audioStreamIndex,
+      copyVideo: c.req.query('copy') === '1',
     })
     const upstream = await jellyfin.stream(url.slice(jellyfin.baseUrl.length), {
       signal: c.req.raw.signal,

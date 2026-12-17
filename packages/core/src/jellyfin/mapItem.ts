@@ -1,3 +1,4 @@
+import { trailerNameLanguage } from '../language.ts'
 import type { LibraryItem, MediaKind, PersonRef, PersonRole } from '../library/types.ts'
 import { type BaseItemDto, type BaseItemPerson, TICKS_PER_MINUTE } from './dto.ts'
 
@@ -49,10 +50,7 @@ export function mapLibraryItem(dto: BaseItemDto): LibraryItem | null {
       logo: dto.ImageTags?.Logo,
       thumb: dto.ImageTags?.Thumb,
     }),
-    trailers: {
-      localCount: dto.LocalTrailerCount ?? 0,
-      youtube: unique((dto.RemoteTrailers ?? []).map((t) => youtubeId(t.Url)).filter(isNonEmpty)),
-    },
+    trailers: mapTrailers(dto),
     episodeCount: kind === 'series' ? estimateEpisodeCount(dto) : undefined,
     seriesStatus: kind === 'series' ? (dto.Status ?? undefined) : undefined,
     userData: compact({
@@ -107,6 +105,24 @@ function personRole(type: string | undefined): PersonRole | null {
   }
 }
 
+/** YouTube trailers in Jellyfin's order, with the language their title gives away (D62). */
+function mapTrailers(dto: BaseItemDto): LibraryItem['trailers'] {
+  const youtube: string[] = []
+  const languages: Record<string, string> = {}
+  for (const trailer of dto.RemoteTrailers ?? []) {
+    const id = youtubeId(trailer.Url)
+    if (!id || youtube.includes(id)) continue
+    youtube.push(id)
+    const language = trailerNameLanguage(trailer.Name)
+    if (language) languages[id] = language
+  }
+  return {
+    localCount: dto.LocalTrailerCount ?? 0,
+    youtube,
+    ...(Object.keys(languages).length > 0 ? { languages } : {}),
+  }
+}
+
 /** Extracts the video id from the YouTube URL shapes Jellyfin stores (watch, youtu.be, embed, shorts). */
 export function youtubeId(url: string | null | undefined): string | null {
   if (!url) return null
@@ -141,10 +157,6 @@ function estimateEpisodeCount(dto: BaseItemDto): number | undefined {
 
 function isNonEmpty(value: string | null | undefined): value is string {
   return typeof value === 'string' && value.trim().length > 0
-}
-
-function unique<T>(values: T[]): T[] {
-  return [...new Set(values)]
 }
 
 /** Drops `undefined` properties so cached JSON stays small. */

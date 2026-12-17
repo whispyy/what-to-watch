@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { LibraryItem, PersonRef, PlaybackSession, PlayTarget, SessionView } from '@wtw/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.tsx'
+import { setMood } from './features/moods/useMoods.ts'
 import { setPlayIn, setYoutubeAuto } from './features/player/playbackPrefs.ts'
 
 /** App-level flows against a fake /api: sign in, personalised feed, not interested + undo, title page, sign out. */
@@ -124,6 +125,7 @@ let state: {
   notInterested: string[]
   sessionRequests: unknown[]
   reports: Array<{ event: string; body: Record<string, unknown>; keepalive?: boolean }>
+  clipRequests: string[]
 }
 
 beforeEach(() => {
@@ -135,6 +137,7 @@ beforeEach(() => {
     notInterested: [],
     sessionRequests: [],
     reports: [],
+    clipRequests: [],
   }
   localStorage.setItem('wtw.locale', 'en')
   vi.stubGlobal(
@@ -232,6 +235,15 @@ beforeEach(() => {
           : state.notInterested.filter((x) => x !== id)
         return json({ notInterested: state.notInterested })
       }
+      if (url.pathname === '/api/items/b1/clip') {
+        state.clipRequests.push(url.search)
+        return json({
+          url: '/api/video/b1?ms=ms1',
+          startSeconds: 792,
+          durationSeconds: 25,
+          mode: 'direct',
+        })
+      }
       if (url.pathname === '/api/play/b1') return json(PLAY_TARGET)
       if (url.pathname === '/api/play/b1/session' && method === 'POST') {
         state.sessionRequests.push(JSON.parse(String(init.body)))
@@ -263,6 +275,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  setMood(null)
   vi.unstubAllGlobals()
   localStorage.clear()
   window.history.replaceState(null, '', '/')
@@ -277,7 +290,8 @@ function renderApp() {
   )
 }
 
-describe('App', () => {
+// Whole-app flows (real timers, the full player) take up to ~4.5 s on a quiet machine: room for a busy one.
+describe('App', { timeout: 15_000 }, () => {
   it('signs in with the locked server, warning after a wrong password', async () => {
     renderApp()
     expect(await screen.findByText('Connected to Home Jellyfin')).toBeTruthy()
@@ -340,6 +354,70 @@ describe('App', () => {
       fireEvent.click(gate)
       await waitFor(() => expect(card.querySelector('[data-youtube-player]')).not.toBeNull())
       expect(within(card).queryByRole('button', { name: 'Play trailer (YouTube)' })).toBeNull()
+    } finally {
+      setYoutubeAuto(true)
+    }
+  })
+
+  it('switches a feed card between its trailer and a scene from the film (D63)', async () => {
+    state.session = SESSION
+    setYoutubeAuto(false) // the trailer side shows our own gate, so nothing loads from YouTube here
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    try {
+      renderApp()
+      const card = await screen.findByRole('article', { name: 'Glass Horizon' })
+      const trailer = within(card).getByRole('radio', { name: 'Trailer' })
+      const scene = within(card).getByRole('radio', { name: 'Scene from the film' })
+      expect(within(card).getByRole('radiogroup', { name: 'Preview' })).toBeTruthy()
+      expect(trailer.getAttribute('aria-checked')).toBe('true')
+      await within(card).findByRole('button', { name: 'Play trailer (YouTube)' })
+      // A working trailer never asks Jellyfin for a clip (D6).
+      expect(state.clipRequests).toEqual([])
+
+      fireEvent.click(scene)
+      await waitFor(() => expect(card.querySelector('video')).not.toBeNull())
+      expect(card.querySelector('video')?.getAttribute('src')).toBe('/api/video/b1?ms=ms1#t=792')
+      expect(state.clipRequests).toEqual(['?lang=en'])
+      expect(scene.getAttribute('aria-checked')).toBe('true')
+      expect(within(card).queryByRole('button', { name: 'Play trailer (YouTube)' })).toBeNull()
+
+      fireEvent.click(trailer)
+      await within(card).findByRole('button', { name: 'Play trailer (YouTube)' })
+      expect(card.querySelector('video')).toBeNull()
+      expect(trailer.getAttribute('aria-checked')).toBe('true')
+    } finally {
+      setYoutubeAuto(true)
+    }
+  })
+
+  it('offers both the trailer and a scene on the title page, then a switch while one plays', async () => {
+    state.session = SESSION
+    setYoutubeAuto(false)
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    try {
+      window.history.replaceState(null, '', '/title/b1')
+      renderApp()
+      await screen.findByRole('heading', { level: 1, name: 'Glass Horizon' })
+      expect(screen.getByRole('button', { name: 'Trailer' })).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Scene from the film' }))
+
+      const group = await screen.findByRole('radiogroup', { name: 'Preview' })
+      expect(
+        within(group)
+          .getByRole('radio', { name: 'Scene from the film' })
+          .getAttribute('aria-checked'),
+      ).toBe('true')
+      await waitFor(() =>
+        expect(document.querySelector('video')?.getAttribute('src')).toBe(
+          '/api/video/b1?ms=ms1#t=792',
+        ),
+      )
+      // The buttons gave way to the switch.
+      expect(screen.queryByRole('button', { name: 'Trailer' })).toBeNull()
+
+      fireEvent.click(within(group).getByRole('radio', { name: 'Trailer' }))
+      await screen.findByRole('button', { name: 'Play trailer (YouTube)' })
+      expect(document.querySelector('video')).toBeNull()
     } finally {
       setYoutubeAuto(true)
     }
@@ -482,7 +560,10 @@ describe('App', () => {
     // Leaving stops the session with the position, as a request that survives the page.
     fireEvent.click(within(player).getByRole('button', { name: 'Close player' }))
     await waitFor(() => expect(state.reports.at(-1)?.event).toBe('stopped'))
-    expect(state.reports.at(-1)).toMatchObject({ keepalive: true, body: { positionSeconds: 1200 } })
+    expect(state.reports.at(-1)).toMatchObject({
+      keepalive: true,
+      body: { positionSeconds: 1200 },
+    })
     expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeTruthy()
   })
   it('asks a brand-new user for a few titles they enjoyed, then personalises the feed', async () => {
@@ -536,6 +617,23 @@ describe('App', () => {
     ])
     fireEvent.click(within(moods).getByRole('button', { name: 'Everything' }))
     expect(await screen.findByRole('heading', { name: 'Glass Horizon' })).toBeTruthy()
+  })
+
+  it('picks and clears a mood from the button in a feed card’s top bar', async () => {
+    state.session = SESSION
+    state.items = ITEMS.map((item) =>
+      item.id.startsWith('f') ? { ...item, genres: ['Comedy'] } : item,
+    )
+    renderApp()
+    const card = await screen.findByRole('article', { name: 'Glass Horizon' })
+    fireEvent.click(within(card).getByRole('button', { name: 'Mood' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Pick a mood' })
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Funny' }))
+    const [first] = await screen.findAllByRole('article', { name: /Best Man Down|Garden/ })
+    const clear = within(first as HTMLElement).getByRole('button', { name: 'Clear mood Funny' })
+    expect(screen.queryByRole('article', { name: 'Glass Horizon' })).toBeNull()
+    fireEvent.click(clear)
+    expect(await screen.findByRole('article', { name: 'Glass Horizon' })).toBeTruthy()
   })
 
   it('runs a movie night: add a member with their password, get picks for both, end it', async () => {

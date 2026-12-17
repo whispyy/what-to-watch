@@ -7,6 +7,7 @@ import { IconButton } from './IconButton.tsx'
 import { OptionList } from './OptionList.tsx'
 import { ProgressBar } from './ProgressBar.tsx'
 import { Scrubber } from './Scrubber.tsx'
+import { SegmentedControl } from './SegmentedControl.tsx'
 import { Sheet } from './Sheet.tsx'
 import { Switch } from './Switch.tsx'
 import { TabBar } from './TabBar.tsx'
@@ -19,6 +20,22 @@ function ToggleChipHarness() {
     <Chip selected={selected} onClick={() => setSelected((value) => !value)}>
       Drama
     </Chip>
+  )
+}
+
+function SegmentedHarness() {
+  const [value, setValue] = useState<'trailer' | 'scene'>('trailer')
+  return (
+    <SegmentedControl
+      label="Preview"
+      value={value}
+      onChange={setValue}
+      variant="glass"
+      segments={[
+        { value: 'trailer', label: 'Trailer' },
+        { value: 'scene', label: 'Scene', ariaLabel: 'Scene from the film' },
+      ]}
+    />
   )
 }
 
@@ -271,5 +288,29 @@ describe('OptionList', () => {
     expect(screen.getByRole('radio', { name: 'Off' }).getAttribute('aria-checked')).toBe('true')
     fireEvent.click(screen.getByRole('radio', { name: /English/ }))
     expect(onChange).toHaveBeenCalledWith('3')
+  })
+})
+
+describe('SegmentedControl', () => {
+  it('is a radio group with one tab stop, a longer name where given, and arrow keys', () => {
+    render(<SegmentedHarness />)
+    const trailer = screen.getByRole('radio', { name: 'Trailer' })
+    const scene = screen.getByRole('radio', { name: 'Scene from the film' })
+    expect(screen.getByRole('radiogroup', { name: 'Preview' })).toBeTruthy()
+    expect(trailer.getAttribute('aria-checked')).toBe('true')
+    expect(trailer.tabIndex).toBe(0)
+    expect(scene.tabIndex).toBe(-1)
+
+    trailer.focus()
+    fireEvent.keyDown(trailer, { key: 'ArrowRight' })
+    expect(scene.getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(scene)
+    expect(scene.tabIndex).toBe(0)
+    // Wraps around.
+    fireEvent.keyDown(scene, { key: 'ArrowRight' })
+    expect(trailer.getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(scene)
+    expect(scene.getAttribute('aria-checked')).toBe('true')
   })
 })

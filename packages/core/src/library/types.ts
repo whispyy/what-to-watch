@@ -62,7 +62,8 @@ export interface LibraryItem {
   providerIds: { tmdb?: string; imdb?: string; tvdb?: string }
   /** Image tags (cache keys); URLs are built per deployment mode. */
   images: ItemImages
-  trailers: { localCount: number; youtube: string[] }
+  /** `languages`: YouTube id → language guessed from the trailer's title (absent when nothing says). */
+  trailers: { localCount: number; youtube: string[]; languages?: Record<string, string> }
   /** Series only: total episodes when known. */
   episodeCount?: number
   seriesStatus?: string
