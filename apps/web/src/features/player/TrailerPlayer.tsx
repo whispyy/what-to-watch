@@ -5,11 +5,25 @@ import { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
 import { Queries } from '../../api/queries.ts'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
+import { probeCapabilities } from '../watch/capabilities.ts'
 import { useYoutubeAuto } from './playbackPrefs.ts'
 import { type PlaybackWindow, VideoTrailer } from './VideoTrailer.tsx'
 import { YouTubeTrailer } from './YouTubeTrailer.tsx'
 
-export type TeaserKind = 'local' | 'youtube' | 'clip'
+/** What a teaser shows: a trailer (local or YouTube) or a scene from the media itself (D63). */
+export type TeaserSide = 'trailer' | 'scene'
+
+/** What the trailer/scene switch can offer, and what's on screen. */
+export interface TeaserStatus {
+  /** The side on screen or loading. */
+  side: TeaserSide
+  /** Actually playing (not loading, not the backdrop), so labels stay honest. */
+  playing: boolean
+  /** A trailer exists and not every one has failed. */
+  trailer: boolean
+  /** A scene isn't known to be unavailable (it's only checked when first asked for). */
+  scene: boolean
+}
 
 type Source =
   | { kind: 'local'; key: string; url: string }
@@ -22,8 +36,10 @@ interface TrailerPlayerProps {
   active: boolean
   backdropUrl?: string
   onProgress?: (fraction: number) => void
-  /** What is on screen right now (null = the backdrop), so the UI can label a clip honestly. */
-  onTeaserChange?: (kind: TeaserKind | null) => void
+  /** Which side to show (D63). Trailer by default; either one falls back to the other when it can't play. */
+  side?: TeaserSide
+  /** What the switch can offer and what's playing. */
+  onStatusChange?: (status: TeaserStatus) => void
 }
 
 /**
@@ -31,15 +47,24 @@ interface TrailerPlayerProps {
  * Ken Burns backdrop. Each failure moves to the next rung silently. The clip is only requested once every trailer
  * has failed, so Jellyfin is never asked to stream or transcode when a trailer works.
  * Within each rung, the app's language comes first when there is a choice (D62).
+ * Asking for the scene side (D63) puts the clip first instead; a trailer still covers for a clip that can't play.
  */
 export function TrailerPlayer(props: TrailerPlayerProps) {
-  const { item, active, backdropUrl, onProgress, onTeaserChange } = props
+  const { item, active, backdropUrl, onProgress, side = 'trailer', onStatusChange } = props
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
   const [playingKey, setPlayingKey] = useState<string | null>(null)
+  /** A transcoded clip that played to its end: the backdrop returns instead of a second transcode. */
+  const [endedKey, setEndedKey] = useState<string | null>(null)
+  const [requestedSide, setRequestedSide] = useState(side)
   const { t, locale } = useI18n()
   const youtubeAuto = useYoutubeAuto()
   const [youtubeConsent, setYoutubeConsent] = useState(false)
   if (!active && playingKey !== null) setPlayingKey(null) // re-activation must fade in again, not flash
+  if (side !== requestedSide) {
+    // An explicit switch may replay a clip that already ended.
+    setRequestedSide(side)
+    setEndedKey(null)
+  }
 
   const hasLocal = item.trailers.localCount > 0
   const local = useQuery({ ...Queries.localTrailer(item.id, locale), enabled: active && hasLocal })
@@ -57,20 +82,48 @@ export function TrailerPlayer(props: TrailerPlayerProps) {
   // While the local trailer URL resolves, don't jump ahead.
   const waitingForLocal = hasLocal && local.isPending && active
   const trailersExhausted = !waitingForLocal && trailers.every((source) => failed.has(source.key))
-  const clip = useQuery({ ...Queries.clip(item.id, locale), enabled: active && trailersExhausted })
+  const wantScene = side === 'scene'
+  const clip = useQuery({
+    ...Queries.clip(item.id, locale, probeCapabilities().nativeHls),
+    enabled: active && (wantScene || trailersExhausted),
+  })
+  const scene = useMemo(() => (clip.data ? clipSource(clip.data) : undefined), [clip.data])
+  const sceneFailed = clip.isError || (scene !== undefined && failed.has(scene.key))
+  const sceneLoading = wantScene && !sceneFailed && scene === undefined
 
-  const sources = useMemo<Source[]>(
-    () => (clip.data ? [...trailers, clipSource(clip.data)] : trailers),
-    [trailers, clip.data],
-  )
-  const current = waitingForLocal ? undefined : sources.find((source) => !failed.has(source.key))
+  const sources = useMemo<Source[]>(() => {
+    if (!scene) return trailers
+    return wantScene ? [scene, ...trailers] : [...trailers, scene]
+  }, [trailers, scene, wantScene])
+  // Scene side: wait for the clip rather than flash a trailer. Trailer side: wait for the local trailer URL.
+  const holding = wantScene && !sceneFailed ? sceneLoading : waitingForLocal
+  const current = holding ? undefined : sources.find((source) => !failed.has(source.key))
   const fail = (key: string) => setFailed((previous) => new Set(previous).add(key))
   const progress = onProgress ?? (() => {})
 
   // Privacy mode (D48): YouTube is only contacted after a tap.
   const youtubeGated = current?.kind === 'youtube' && !youtubeAuto && !youtubeConsent
-  const playingKind = active && current && playingKey === current.key ? current.kind : null
-  useEffect(() => onTeaserChange?.(playingKind), [playingKind, onTeaserChange])
+  const ended = current !== undefined && current.key === endedKey
+  const playing = active && current !== undefined && playingKey === current.key && !ended
+  const trailerAvailable =
+    (hasLocal && local.isPending) || trailers.some((source) => !failed.has(source.key))
+  const shownSide: TeaserSide = current
+    ? current.kind === 'clip'
+      ? 'scene'
+      : 'trailer'
+    : (wantScene && !sceneFailed) || !trailerAvailable
+      ? 'scene'
+      : 'trailer'
+  useEffect(
+    () =>
+      onStatusChange?.({
+        side: shownSide,
+        playing,
+        trailer: trailerAvailable,
+        scene: !sceneFailed,
+      }),
+    [shownSide, playing, trailerAvailable, sceneFailed, onStatusChange],
+  )
 
   return (
     <Stage>
@@ -87,7 +140,7 @@ export function TrailerPlayer(props: TrailerPlayerProps) {
           <GateText aria-hidden>{t('feed.playYoutube')}</GateText>
         </Gate>
       )}
-      {active && current && !youtubeGated && (
+      {active && current && !youtubeGated && !ended && (
         <Layer $visible={playingKey === current.key}>
           {current.kind === 'youtube' ? (
             <YouTubeTrailer
@@ -109,7 +162,7 @@ export function TrailerPlayer(props: TrailerPlayerProps) {
               onProgress={progress}
               onFail={() => fail(current.key)}
               // A transcoded clip plays once, then the backdrop returns (no second transcode).
-              onEnded={() => fail(current.key)}
+              onEnded={() => setEndedKey(current.key)}
             />
           )}
         </Layer>
@@ -128,7 +181,16 @@ function clipSource(info: ClipInfo): Source {
       window: { start: info.startSeconds, duration: info.durationSeconds, loop: true },
     }
   }
-  // Transcoded streams already begin at the start point, so their timeline starts at 0.
+  if (info.mode === 'hls') {
+    // Safari/iOS (D64): the playlist spans the whole title, like the file itself; it plays once (it's a transcode).
+    return {
+      kind: 'clip',
+      key: `clip:${info.url}`,
+      url: info.url,
+      window: { start: info.startSeconds, duration: info.durationSeconds, loop: false },
+    }
+  }
+  // Progressive transcodes already begin at the start point, so their timeline starts at 0.
   return {
     kind: 'clip',
     key: `clip:${info.url}`,

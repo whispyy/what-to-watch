@@ -10,7 +10,7 @@ export const queryKeys = {
   library: (userId: string) => ['library', userId] as const,
   item: (id: string) => ['item', id] as const,
   localTrailer: (id: string, lang: string) => ['local-trailer', id, lang] as const,
-  clip: (id: string, lang: string) => ['clip', id, lang] as const,
+  clip: (id: string, lang: string, hls: boolean) => ['clip', id, lang, hls] as const,
   prefs: (userId: string) => ['prefs', userId] as const,
   playTarget: (id: string) => ['play-target', id] as const,
   nextTarget: (id: string) => ['next-target', id] as const,
@@ -44,10 +44,10 @@ export const Queries = {
       staleTime: 30 * 60_000,
       retry: false,
     }),
-  clip: (id: string, lang: string) =>
+  clip: (id: string, lang: string, hls: boolean) =>
     queryOptions({
-      queryKey: queryKeys.clip(id, lang),
-      queryFn: ({ signal }) => Api.clip(id, lang, signal),
+      queryKey: queryKeys.clip(id, lang, hls),
+      queryFn: ({ signal }) => Api.clip(id, lang, hls, signal),
       staleTime: 30 * 60_000,
       retry: false,
     }),

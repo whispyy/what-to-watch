@@ -78,6 +78,11 @@ export const fr: Messages = {
       'Vous avez vu ou masqué tout votre catalogue. Ajoutez des titres dans Jellyfin.',
     loadingLibrary: 'Chargement de votre bibliothèque',
   },
+  teaser: {
+    label: 'Aperçu',
+    trailer: 'Bande-annonce',
+    scene: 'Extrait',
+  },
   reason: {
     because: 'Parce que vous avez vu {title}',
     director: 'Réalisé par {name}, comme {title}',
@@ -98,7 +103,6 @@ export const fr: Messages = {
     topRated: 'Les mieux notés de votre bibliothèque',
   },
   title: {
-    trailer: 'Bande-annonce',
     previewScene: 'Voir un extrait',
     cast: 'Distribution',
     directedBy: 'Réalisation',

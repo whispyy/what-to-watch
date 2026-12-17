@@ -284,7 +284,7 @@ describe('teaser clips from the media', () => {
     )
     const transcode = await clip(call, 'Dead Reckoning Bay')
     expect(transcode.url).toMatch(
-      /^https:\/\/jellyfin\.test\/Videos\/\w{32}\/stream\.mp4\?static=false&.*ApiKey=\w+$/,
+      /^https:\/\/jellyfin\.test\/Videos\/\w{32}\/stream\.mp4\?(?:.*&)?static=false&.*ApiKey=\w+$/,
     )
     expect(
       (await call(`/api/clip-stream/${idFor('item:Low Earth')}?ms=${idFor('ms:x')}&start=0`))

@@ -22,7 +22,8 @@ import { goBack } from '../../router/router.tsx'
 import { useArtwork } from '../library/artwork.ts'
 import { usePlayIn } from '../player/playbackPrefs.ts'
 import { useSound } from '../player/SoundContext.tsx'
-import { TrailerPlayer } from '../player/TrailerPlayer.tsx'
+import { initialTeaserStatus, TeaserSwitch } from '../player/TeaserSwitch.tsx'
+import { type TeaserSide, type TeaserStatus, TrailerPlayer } from '../player/TrailerPlayer.tsx'
 import { useNotInterested } from '../prefs/usePrefs.ts'
 import { metaParts, reasonText } from '../recommendations/format.ts'
 import { useRecommendations } from '../recommendations/useRecommendations.ts'
@@ -40,7 +41,10 @@ export function TitleScreen(props: { id: string }) {
   const notInterested = useNotInterested()
   const setPlayed = useSetPlayed()
   const playIn = usePlayIn()
-  const [trailerOn, setTrailerOn] = useState(false)
+  /** Which teaser the hero plays (D63); null until one is asked for. */
+  const [teaser, setTeaser] = useState<TeaserSide | null>(null)
+  const [teaserStatus, setTeaserStatus] = useState<TeaserStatus | null>(null)
+  const trailerOn = teaser !== null
   // Series: which episode "Play" starts (in progress, next, or the first).
   const kind = (detail.data?.item ?? itemsById.get(id))?.kind
   const playTarget = useQuery({
@@ -108,7 +112,13 @@ export function TitleScreen(props: { id: string }) {
       </TopBar>
 
       <MediaBox>
-        <TrailerPlayer item={item} active={trailerOn} backdropUrl={artwork.backdrop(item, 1280)} />
+        <TrailerPlayer
+          item={item}
+          active={trailerOn}
+          side={teaser ?? undefined}
+          backdropUrl={artwork.backdrop(item, 1280)}
+          onStatusChange={setTeaserStatus}
+        />
       </MediaBox>
 
       <Body>
@@ -139,11 +149,39 @@ export function TitleScreen(props: { id: string }) {
               {t('title.startOver')}
             </PlayButton>
           )}
-          {!trailerOn && (
-            // Without a trailer, the player falls back to a scene from the media itself (D6).
-            <Button variant="secondary" icon="play" size="lg" onClick={() => setTrailerOn(true)}>
-              {hasTrailer ? t('title.trailer') : t('title.previewScene')}
+          {!trailerOn && !hasTrailer && (
+            // Without a trailer, the player shows a scene from the media itself (D6).
+            <Button variant="secondary" icon="play" size="lg" onClick={() => setTeaser('scene')}>
+              {t('title.previewScene')}
             </Button>
+          )}
+          {hasTrailer && (
+            // Trailer and scene share one row under Play (D63); once one plays, the switch takes their place.
+            <TeaserRow>
+              {trailerOn ? (
+                <TeaserSwitch
+                  status={teaserStatus ?? initialTeaserStatus(hasTrailer)}
+                  kind={item.kind}
+                  onSelect={setTeaser}
+                />
+              ) : (
+                <>
+                  <Button variant="secondary" icon="play" onClick={() => setTeaser('trailer')}>
+                    {t('teaser.trailer')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    icon="play"
+                    aria-label={
+                      item.kind === 'series' ? t('feed.sceneSeries') : t('feed.sceneMovie')
+                    }
+                    onClick={() => setTeaser('scene')}
+                  >
+                    {t('teaser.scene')}
+                  </Button>
+                </>
+              )}
+            </TeaserRow>
           )}
         </Actions>
         {minutesLeft !== null && (
@@ -352,6 +390,30 @@ const Actions = styled.div`
 
   ${Media.md} {
     width: auto;
+  }
+`
+
+/** Its own row on phones (under Play), inline with the other actions from tablet width. */
+const TeaserRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: ${Metrics.space.md};
+  min-width: 0;
+  min-height: ${Metrics.control.md}; /* the switch is shorter than the buttons it replaces: no jump */
+
+  /* && outranks the generic flex rule Actions sets on its children. */
+  && {
+    flex: 1 1 100%;
+  }
+
+  & > * {
+    flex: 1 1 auto;
+  }
+
+  ${Media.md} {
+    && {
+      flex: 0 1 auto;
+    }
   }
 `
 

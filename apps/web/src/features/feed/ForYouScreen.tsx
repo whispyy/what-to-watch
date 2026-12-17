@@ -38,6 +38,7 @@ export function ForYouScreen() {
   const setLiked = useSetLiked()
   const { moods, mood, picks } = useMoodPicks()
   const [moodSheet, setMoodSheet] = useState(false)
+  const openMoods = useCallback(() => setMoodSheet(true), [])
   const tasteKey = `wtw.tasteSkipped.${session.user.id}`
   const [tasteSkipped, setTasteSkipped] = useState(() => readJson<boolean>(tasteKey) === true)
   const feed = useStableFeed(mood && picks ? picks : output?.feed, mood ?? 'all')
@@ -133,6 +134,7 @@ export function ForYouScreen() {
     )
   }
 
+  // With cards, the mood button sits in each card's top bar (D63); this floating one is for the empty screen.
   const moodControl = moods.length > 0 && (
     <MoodSlot>
       {mood ? (
@@ -191,7 +193,6 @@ export function ForYouScreen() {
 
   return (
     <Stage>
-      {moodControl}
       {moodSheetView}
       <List ref={listRef} aria-label={t('feed.label')}>
         {feed.map((recommendation, index) => {
@@ -205,6 +206,7 @@ export function ForYouScreen() {
               index={index}
               active={index === activeIndex}
               onNotInterested={handleNotInterested}
+              onOpenMoods={moods.length > 0 ? openMoods : undefined}
             />
           )
         })}

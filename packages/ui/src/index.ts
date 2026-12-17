@@ -14,7 +14,12 @@ export { PosterCard } from './components/PosterCard.tsx'
 export { ProgressBar } from './components/ProgressBar.tsx'
 export { Rail } from './components/Rail.tsx'
 export { Scrubber } from './components/Scrubber.tsx'
-export { type Segment, SegmentedControl } from './components/SegmentedControl.tsx'
+export {
+  type Segment,
+  SegmentedControl,
+  type SegmentedControlSizing,
+  type SegmentedControlVariant,
+} from './components/SegmentedControl.tsx'
 export { Sheet } from './components/Sheet.tsx'
 export { Skeleton } from './components/Skeleton.tsx'
 export { Snackbar } from './components/Snackbar.tsx'

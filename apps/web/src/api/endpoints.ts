@@ -114,12 +114,11 @@ export const Api = {
       { signal },
     ),
 
-  clip: (id: string, lang: string, signal?: AbortSignal) =>
+  /** `hls`: this browser plays HLS natively (Safari, iOS) and needs it for a transcoded clip (D64). */
+  clip: (id: string, lang: string, hls: boolean, signal?: AbortSignal) =>
     apiFetch<ClipInfo>(
-      `/api/items/${encodeURIComponent(id)}/clip?${new URLSearchParams({ lang })}`,
-      {
-        signal,
-      },
+      `/api/items/${encodeURIComponent(id)}/clip?${new URLSearchParams({ lang, ...(hls ? { hls: '1' } : {}) })}`,
+      { signal },
     ),
 
   playTarget: (id: string, signal?: AbortSignal) =>

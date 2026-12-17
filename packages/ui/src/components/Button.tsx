@@ -141,5 +141,16 @@ const StyledButton = styled.button<{
   ${pressable}
   ${focusRing}
   ${(p) => SIZES[p.$size]}
+
+  /* In a tight row the label truncates; the icon never collapses. */
+  & > svg {
+    flex-shrink: 0;
+  }
+
+  & > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   ${(p) => VARIANTS[p.$variant]}
 `
